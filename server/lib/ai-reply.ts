@@ -18,6 +18,15 @@ export interface DocumentRequest {
   reason?: string;
 }
 
+export interface FolderSuggestion {
+  primaryTopic: string;
+  alternativeTopics: string[];
+  confidence: 'high' | 'medium' | 'low';
+  reason: string;
+  needsClarification: boolean;
+  clarificationQuestion?: string;
+}
+
 export async function detectDocumentRequest(emailData: {
   from: string;
   subject: string;
@@ -239,4 +248,83 @@ export async function generateDocumentReply(
     .join('\n');
 
   return `Thank you for your request! I found ${foundDocuments.length} document${foundDocuments.length > 1 ? 's' : ''} matching "${searchQuery}":\n\n${docList}\n\nThe documents are attached to this email. Let me know if you need anything else!`;
+}
+
+export async function suggestEmailFolder(emailData: {
+  from: string;
+  subject: string;
+  body: string;
+  existingFolders?: string[];
+}): Promise<FolderSuggestion> {
+  const folderContext = emailData.existingFolders && emailData.existingFolders.length > 0
+    ? `\n\nExisting folders in Google Drive:\n${emailData.existingFolders.join(', ')}`
+    : '';
+
+  const prompt = `Analyze this email and suggest how to organize it into folders based on its topic/content.
+
+Email:
+From: ${emailData.from}
+Subject: ${emailData.subject}
+Body: ${emailData.body}${folderContext}
+
+Your task:
+1. Identify the main topic/theme of this email (e.g., "Invoices", "Project Alpha", "HR Documents", "Customer Support")
+2. Check if it matches any existing folders
+3. Suggest alternative folder names if applicable
+4. Assess your confidence level
+5. Determine if clarification is needed
+
+Respond in JSON format:
+{
+  "primaryTopic": "Main folder name (short, clear, 1-3 words)",
+  "alternativeTopics": ["alternative1", "alternative2"],
+  "confidence": "high" | "medium" | "low",
+  "reason": "Brief explanation of why this topic was chosen",
+  "needsClarification": true/false,
+  "clarificationQuestion": "Question to ask sender (only if needsClarification is true)"
+}
+
+Guidelines:
+- Use existing folder names when the email clearly belongs there
+- Create descriptive, professional folder names for new topics
+- Set confidence to "low" and needsClarification to true if the email is vague
+- Example clarification question: "I received your email about the project. Which project folder should I file this under: Project Alpha or Project Beta?"`;
+
+  try {
+    const completion = await openai.chat.completions.create({
+      model: 'gpt-4o-mini',
+      messages: [
+        {
+          role: 'system',
+          content: 'You are an AI that helps organize emails into topic-based folders. Always respond with valid JSON.',
+        },
+        {
+          role: 'user',
+          content: prompt,
+        },
+      ],
+      temperature: 0.4,
+      max_tokens: 300,
+      response_format: { type: 'json_object' },
+    });
+
+    const result = JSON.parse(completion.choices[0]?.message?.content || '{}');
+    return {
+      primaryTopic: result.primaryTopic || 'General',
+      alternativeTopics: result.alternativeTopics || [],
+      confidence: result.confidence || 'medium',
+      reason: result.reason || '',
+      needsClarification: result.needsClarification || false,
+      clarificationQuestion: result.clarificationQuestion,
+    };
+  } catch (error) {
+    console.error('Error suggesting folder:', error);
+    return {
+      primaryTopic: 'General',
+      alternativeTopics: [],
+      confidence: 'low',
+      reason: 'Error analyzing email',
+      needsClarification: false,
+    };
+  }
 }

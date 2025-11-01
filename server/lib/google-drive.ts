@@ -248,6 +248,66 @@ export async function listFilesInFolder(folderId: string) {
   return response.data.files || [];
 }
 
+export async function listAllTopicFolders(inboxFolderId: string) {
+  const drive = await getUncachableGoogleDriveClient();
+  
+  const response = await drive.files.list({
+    q: `'${inboxFolderId}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`,
+    fields: 'files(id, name)',
+    spaces: 'drive',
+    pageSize: 1000,
+  });
+  
+  return response.data.files || [];
+}
+
+export async function findBestMatchingFolder(
+  topicName: string,
+  alternativeTopics: string[],
+  inboxFolderId: string
+): Promise<{ id: string; name: string } | null> {
+  const allFolders = await listAllTopicFolders(inboxFolderId);
+  
+  if (allFolders.length === 0) {
+    return null;
+  }
+  
+  // Normalize topic names for comparison
+  const normalizedTopic = topicName.toLowerCase().trim();
+  const normalizedAlternatives = alternativeTopics.map(t => t.toLowerCase().trim());
+  
+  // Check for exact match first
+  const exactMatch = allFolders.find(f => 
+    f.name?.toLowerCase().trim() === normalizedTopic
+  );
+  
+  if (exactMatch && exactMatch.id && exactMatch.name) {
+    return { id: exactMatch.id, name: exactMatch.name };
+  }
+  
+  // Check alternative topics
+  for (const alt of normalizedAlternatives) {
+    const altMatch = allFolders.find(f => 
+      f.name?.toLowerCase().trim() === alt
+    );
+    if (altMatch && altMatch.id && altMatch.name) {
+      return { id: altMatch.id, name: altMatch.name };
+    }
+  }
+  
+  // Check for partial matches (folder name contains topic or vice versa)
+  const partialMatch = allFolders.find(f => {
+    const folderName = f.name?.toLowerCase().trim() || '';
+    return folderName.includes(normalizedTopic) || normalizedTopic.includes(folderName);
+  });
+  
+  if (partialMatch && partialMatch.id && partialMatch.name) {
+    return { id: partialMatch.id, name: partialMatch.name };
+  }
+  
+  return null;
+}
+
 export async function getFileContent(fileId: string) {
   const drive = await getUncachableGoogleDriveClient();
   

@@ -2,9 +2,75 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { createInbox, listMessages, sendEmail, getMessage, getAttachment, replyToEmail } from "./lib/agentmail";
-import { getOrCreateFolder, uploadEmailAsTextFile, uploadFile, getEmailsFromDrive, searchDriveFiles, downloadFile, getFileMetadata, extractTextFromFile } from "./lib/google-drive";
+import { getOrCreateFolder, uploadEmailAsTextFile, uploadFile, getEmailsFromDrive, searchDriveFiles, downloadFile, getFileMetadata, extractTextFromFile, listAllTopicFolders, findBestMatchingFolder } from "./lib/google-drive";
 import { insertInboxSchema, insertEmailSchema } from "@shared/schema";
-import { generateAutoReply, detectDocumentRequest, generateDocumentReply, analyzeEmailIntent, answerQuestionFromDocuments } from "./lib/ai-reply";
+import { generateAutoReply, detectDocumentRequest, generateDocumentReply, analyzeEmailIntent, answerQuestionFromDocuments, suggestEmailFolder } from "./lib/ai-reply";
+
+// Helper function for intelligent email filing
+async function intelligentlyFileEmail(
+  email: { from: string; subject: string; body: string },
+  messageId: string,
+  inbox: { id: string; email: string; agentmailInboxId: string },
+  rootFolder: { id: string; name: string },
+  inboxFolder: { id: string; name: string }
+): Promise<{ folder: { id: string; name: string }; sentClarification: boolean }> {
+  try {
+    // Get list of existing topic folders
+    const existingFolders = await listAllTopicFolders(inboxFolder.id!);
+    const folderNames = existingFolders.map(f => f.name!).filter(Boolean);
+    
+    // Get AI suggestions for folder topic
+    const suggestion = await suggestEmailFolder({
+      from: email.from,
+      subject: email.subject,
+      body: email.body || '',
+      existingFolders: folderNames,
+    });
+    
+    console.log('Folder suggestion:', suggestion);
+    
+    // If clarification is needed, send auto-reply and use General folder
+    if (suggestion.needsClarification && suggestion.clarificationQuestion) {
+      try {
+        await replyToEmail(
+          inbox.agentmailInboxId, 
+          messageId, 
+          suggestion.clarificationQuestion
+        );
+        console.log('Sent clarification email');
+      } catch (err) {
+        console.error('Failed to send clarification email:', err);
+      }
+      
+      // File in General folder for now
+      const generalFolder = await getOrCreateFolder('General', inboxFolder.id!);
+      return { folder: generalFolder, sentClarification: true };
+    }
+    
+    // Try to find existing matching folder
+    const matchingFolder = await findBestMatchingFolder(
+      suggestion.primaryTopic,
+      suggestion.alternativeTopics,
+      inboxFolder.id!
+    );
+    
+    if (matchingFolder) {
+      console.log(`Using existing folder: ${matchingFolder.name}`);
+      return { folder: matchingFolder, sentClarification: false };
+    }
+    
+    // Create new topic folder
+    const newFolder = await getOrCreateFolder(suggestion.primaryTopic, inboxFolder.id!);
+    console.log(`Created new topic folder: ${newFolder.name}`);
+    return { folder: newFolder, sentClarification: false };
+    
+  } catch (error) {
+    console.error('Error in intelligent filing:', error);
+    // Fallback to sender-based folder on error
+    const senderFolder = await getOrCreateFolder(email.from, inboxFolder.id!);
+    return { folder: senderFolder, sentClarification: false };
+  }
+}
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Initialize or get the single inbox
@@ -259,7 +325,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
           try {
             const rootFolder = await getOrCreateFolder('AgentMail Emails');
             const inboxFolder = await getOrCreateFolder(inbox.email, rootFolder.id!);
-            const senderFolder = await getOrCreateFolder(email.from, inboxFolder.id!);
+            
+            // Use intelligent filing to determine the best folder
+            const { folder: topicFolder, sentClarification } = await intelligentlyFileEmail(
+              { 
+                from: email.from, 
+                subject: email.subject, 
+                body: email.body || ''
+              },
+              messageId,
+              inbox,
+              rootFolder,
+              inboxFolder
+            );
+            
+            if (sentClarification) {
+              console.log('Clarification email sent, filing in General folder');
+            }
+            
+            const senderFolder = topicFolder;
 
             // Fetch full message details to get attachments
             let fullMessage: any = message;
