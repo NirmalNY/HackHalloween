@@ -11,7 +11,7 @@ export interface IStorage {
   getEmailsByInboxId(inboxId: string): Promise<Email[]>;
   getEmailByAgentmailMessageId(agentmailMessageId: string): Promise<Email | undefined>;
   createEmail(email: InsertEmail): Promise<Email>;
-  updateEmailDriveSync(id: string, driveFileId: string): Promise<Email | undefined>;
+  updateEmailDriveSync(id: string, driveFileId: string, webViewLink: string): Promise<Email | undefined>;
 }
 
 export class MemStorage implements IStorage {
@@ -81,14 +81,20 @@ export class MemStorage implements IStorage {
     return email;
   }
 
-  async updateEmailDriveSync(id: string, driveFileId: string): Promise<Email | undefined> {
+  async updateEmailDriveSync(id: string, driveFileId: string, webViewLink: string): Promise<Email | undefined> {
     const email = this.emails.get(id);
     if (!email) return undefined;
 
+    const currentMetadata = (email.metadata as any) || {};
     const updated: Email = {
       ...email,
       syncedToDrive: new Date(),
       driveFileId,
+      metadata: {
+        ...currentMetadata,
+        driveFileId,
+        webViewLink,
+      },
     };
     this.emails.set(id, updated);
     return updated;

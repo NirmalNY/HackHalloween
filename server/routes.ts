@@ -9,7 +9,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Create a new inbox
   app.post("/api/inboxes", async (req, res) => {
     try {
-      const agentmailInbox = await createInbox(req.body.domain);
+      const bodySchema = insertInboxSchema.pick({ domain: true });
+      const parseResult = bodySchema.safeParse(req.body);
+      
+      if (!parseResult.success) {
+        return res.status(400).json({ 
+          error: 'Invalid request body',
+          details: parseResult.error.errors,
+        });
+      }
+      
+      const agentmailInbox = await createInbox(parseResult.data.domain || undefined);
       
       const inbox = await storage.createInbox({
         email: agentmailInbox.email,
@@ -113,12 +123,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: 'Inbox not found' });
       }
 
-      const { to, subject, text } = req.body;
-      if (!to || !subject || !text) {
-        return res.status(400).json({ error: 'Missing required fields: to, subject, text' });
+      const sendSchema = insertEmailSchema.pick({ 
+        from: true, 
+        subject: true, 
+        body: true 
+      }).extend({
+        to: insertEmailSchema.shape.from,
+        text: insertEmailSchema.shape.body,
+      }).omit({ from: true, body: true });
+      
+      const parseResult = sendSchema.safeParse(req.body);
+      
+      if (!parseResult.success) {
+        return res.status(400).json({ 
+          error: 'Invalid request body',
+          details: parseResult.error.errors,
+        });
       }
 
-      const result = await sendEmail(inbox.agentmailInboxId, to, subject, text);
+      const { to, subject, text } = parseResult.data;
+      const result = await sendEmail(inbox.agentmailInboxId, to, subject, text || '');
       res.json(result);
     } catch (error: any) {
       console.error('Error sending email:', error);
@@ -171,8 +195,8 @@ ${email.body || email.htmlBody || '(No content)'}`;
         senderFolder.id!
       );
 
-      // Update email record
-      await storage.updateEmailDriveSync(email.id, driveFile.id!);
+      // Update email record with Drive metadata
+      await storage.updateEmailDriveSync(email.id, driveFile.id!, driveFile.webViewLink || '');
 
       res.json({
         message: 'Email synced to Google Drive successfully',
@@ -225,7 +249,7 @@ ${email.body || email.htmlBody || '(No content)'}`;
           );
 
           // Update record
-          await storage.updateEmailDriveSync(email.id, driveFile.id!);
+          await storage.updateEmailDriveSync(email.id, driveFile.id!, driveFile.webViewLink || '');
 
           results.push({
             emailId: email.id,

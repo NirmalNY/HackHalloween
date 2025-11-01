@@ -70,7 +70,10 @@ export async function createFolder(name: string, parentId?: string) {
 export async function findFolderByName(name: string, parentId?: string) {
   const drive = await getUncachableGoogleDriveClient();
   
-  let query = `mimeType='application/vnd.google-apps.folder' and name='${name}' and trashed=false`;
+  // Escape single quotes in the name to prevent query injection
+  const escapedName = name.replace(/'/g, "\\'");
+  
+  let query = `mimeType='application/vnd.google-apps.folder' and name='${escapedName}' and trashed=false`;
   if (parentId) {
     query += ` and '${parentId}' in parents`;
   }
