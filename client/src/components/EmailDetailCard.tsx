@@ -141,28 +141,53 @@ export default function EmailDetailCard({
               <Paperclip className="w-4 h-4" />
               Attachments ({(email.attachments as any[]).length})
             </label>
-            <div className="space-y-2">
-              {(email.attachments as any[]).map((attachment: any, index: number) => (
-                <a
-                  key={index}
-                  href={attachment.webViewLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-3 p-3 bg-muted rounded-md hover:bg-accent transition-colors"
-                  data-testid={`link-attachment-${index}`}
-                >
-                  <FileText className="w-5 h-5 text-muted-foreground" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-foreground truncate">
-                      {attachment.name}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {attachment.mimeType || 'Unknown type'}
-                    </p>
+            <div className="space-y-4">
+              {(email.attachments as any[]).map((attachment: any, index: number) => {
+                const isPDF = attachment.mimeType === 'application/pdf';
+                const isImage = attachment.mimeType?.startsWith('image/');
+                const embedUrl = attachment.driveFileId 
+                  ? `https://drive.google.com/file/d/${attachment.driveFileId}/preview`
+                  : null;
+
+                return (
+                  <div key={index} className="border rounded-md overflow-hidden">
+                    <div className="flex items-center gap-3 p-3 bg-muted">
+                      <FileText className="w-5 h-5 text-muted-foreground" />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-foreground truncate">
+                          {attachment.name}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {attachment.mimeType || 'Unknown type'}
+                        </p>
+                      </div>
+                      <a
+                        href={attachment.webViewLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sm text-primary hover:underline flex items-center gap-1"
+                        data-testid={`link-attachment-${index}`}
+                      >
+                        Open in Drive
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                    
+                    {/* Inline preview for PDFs and images */}
+                    {embedUrl && (isPDF || isImage) && (
+                      <div className="bg-background">
+                        <iframe
+                          src={embedUrl}
+                          className="w-full h-96 border-0"
+                          title={attachment.name}
+                          allow="autoplay"
+                          data-testid={`iframe-attachment-${index}`}
+                        />
+                      </div>
+                    )}
                   </div>
-                  <ExternalLink className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-                </a>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
