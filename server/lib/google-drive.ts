@@ -1,8 +1,7 @@
 import { google } from 'googleapis';
-import * as pdfParsePkg from 'pdf-parse';
-const pdfParse = (pdfParsePkg as any).default || pdfParsePkg;
 
 let connectionSettings: any;
+let pdfParse: any;
 
 async function getAccessToken() {
   if (connectionSettings && connectionSettings.settings.expires_at && new Date(connectionSettings.settings.expires_at).getTime() > Date.now()) {
@@ -82,6 +81,12 @@ export async function downloadFile(fileId: string) {
 
 export async function extractPdfText(pdfBuffer: Buffer): Promise<string> {
   try {
+    // Dynamically import pdf-parse (CommonJS module)
+    if (!pdfParse) {
+      const pdfParseModule = await import('pdf-parse');
+      pdfParse = pdfParseModule.default || pdfParseModule;
+    }
+    
     const data = await pdfParse(pdfBuffer);
     return data.text;
   } catch (error) {
