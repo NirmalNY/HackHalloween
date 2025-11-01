@@ -1,15 +1,258 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { createInbox, listMessages, sendEmail } from "./lib/agentmail";
+import { getOrCreateFolder, uploadEmailAsTextFile } from "./lib/google-drive";
+import { insertInboxSchema, insertEmailSchema } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  // Create a new inbox
+  app.post("/api/inboxes", async (req, res) => {
+    try {
+      const agentmailInbox = await createInbox(req.body.domain);
+      
+      const inbox = await storage.createInbox({
+        email: agentmailInbox.email,
+        domain: agentmailInbox.domain || null,
+        agentmailInboxId: agentmailInbox.inbox_id,
+      });
+      
+      res.json(inbox);
+    } catch (error: any) {
+      console.error('Error creating inbox:', error);
+      res.status(500).json({ error: error.message || 'Failed to create inbox' });
+    }
+  });
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  // Get all inboxes
+  app.get("/api/inboxes", async (req, res) => {
+    try {
+      const inboxes = await storage.getAllInboxes();
+      res.json(inboxes);
+    } catch (error: any) {
+      console.error('Error fetching inboxes:', error);
+      res.status(500).json({ error: error.message || 'Failed to fetch inboxes' });
+    }
+  });
+
+  // Get a specific inbox
+  app.get("/api/inboxes/:id", async (req, res) => {
+    try {
+      const inbox = await storage.getInbox(req.params.id);
+      if (!inbox) {
+        return res.status(404).json({ error: 'Inbox not found' });
+      }
+      res.json(inbox);
+    } catch (error: any) {
+      console.error('Error fetching inbox:', error);
+      res.status(500).json({ error: error.message || 'Failed to fetch inbox' });
+    }
+  });
+
+  // Fetch messages from AgentMail and sync to storage
+  app.post("/api/inboxes/:id/sync", async (req, res) => {
+    try {
+      const inbox = await storage.getInbox(req.params.id);
+      if (!inbox) {
+        return res.status(404).json({ error: 'Inbox not found' });
+      }
+
+      const messages = await listMessages(inbox.agentmailInboxId);
+      
+      const newEmails = [];
+      for (const message of messages) {
+        const existing = await storage.getEmailByAgentmailMessageId(message.id);
+        if (!existing) {
+          const email = await storage.createEmail({
+            inboxId: inbox.id,
+            agentmailMessageId: message.id,
+            from: message.from,
+            subject: message.subject || '(No subject)',
+            body: message.text || null,
+            htmlBody: message.html || null,
+            receivedAt: new Date(message.created_at),
+            syncedToDrive: null,
+            driveFileId: null,
+            metadata: message,
+          });
+          newEmails.push(email);
+        }
+      }
+      
+      res.json({ 
+        synced: newEmails.length,
+        emails: newEmails,
+      });
+    } catch (error: any) {
+      console.error('Error syncing messages:', error);
+      res.status(500).json({ error: error.message || 'Failed to sync messages' });
+    }
+  });
+
+  // Get emails for an inbox
+  app.get("/api/inboxes/:id/emails", async (req, res) => {
+    try {
+      const inbox = await storage.getInbox(req.params.id);
+      if (!inbox) {
+        return res.status(404).json({ error: 'Inbox not found' });
+      }
+
+      const emails = await storage.getEmailsByInboxId(inbox.id);
+      res.json(emails);
+    } catch (error: any) {
+      console.error('Error fetching emails:', error);
+      res.status(500).json({ error: error.message || 'Failed to fetch emails' });
+    }
+  });
+
+  // Send an email
+  app.post("/api/inboxes/:id/send", async (req, res) => {
+    try {
+      const inbox = await storage.getInbox(req.params.id);
+      if (!inbox) {
+        return res.status(404).json({ error: 'Inbox not found' });
+      }
+
+      const { to, subject, text } = req.body;
+      if (!to || !subject || !text) {
+        return res.status(400).json({ error: 'Missing required fields: to, subject, text' });
+      }
+
+      const result = await sendEmail(inbox.agentmailInboxId, to, subject, text);
+      res.json(result);
+    } catch (error: any) {
+      console.error('Error sending email:', error);
+      res.status(500).json({ error: error.message || 'Failed to send email' });
+    }
+  });
+
+  // Sync email to Google Drive
+  app.post("/api/emails/:id/sync-to-drive", async (req, res) => {
+    try {
+      const email = await storage.getEmail(req.params.id);
+      if (!email) {
+        return res.status(404).json({ error: 'Email not found' });
+      }
+
+      if (email.syncedToDrive && email.driveFileId) {
+        return res.json({ 
+          message: 'Email already synced to Google Drive',
+          driveFileId: email.driveFileId,
+        });
+      }
+
+      const inbox = await storage.getInbox(email.inboxId);
+      if (!inbox) {
+        return res.status(404).json({ error: 'Associated inbox not found' });
+      }
+
+      // Create folder structure: AgentMail Emails / {inbox email} / {sender email}
+      const rootFolder = await getOrCreateFolder('AgentMail Emails');
+      const inboxFolder = await getOrCreateFolder(inbox.email, rootFolder.id!);
+      const senderFolder = await getOrCreateFolder(email.from, inboxFolder.id!);
+
+      // Format email content
+      const emailContent = `From: ${email.from}
+To: ${inbox.email}
+Subject: ${email.subject}
+Date: ${email.receivedAt.toLocaleString()}
+
+${email.body || email.htmlBody || '(No content)'}`;
+
+      // Create safe filename
+      const date = email.receivedAt.toISOString().split('T')[0];
+      const safeSubject = email.subject.replace(/[^a-z0-9]/gi, '_').substring(0, 50);
+      const fileName = `${date}_${safeSubject}.txt`;
+
+      // Upload to Drive
+      const driveFile = await uploadEmailAsTextFile(
+        fileName,
+        emailContent,
+        senderFolder.id!
+      );
+
+      // Update email record
+      await storage.updateEmailDriveSync(email.id, driveFile.id!);
+
+      res.json({
+        message: 'Email synced to Google Drive successfully',
+        driveFileId: driveFile.id,
+        webViewLink: driveFile.webViewLink,
+      });
+    } catch (error: any) {
+      console.error('Error syncing to Google Drive:', error);
+      res.status(500).json({ error: error.message || 'Failed to sync to Google Drive' });
+    }
+  });
+
+  // Bulk sync all emails in an inbox to Google Drive
+  app.post("/api/inboxes/:id/sync-all-to-drive", async (req, res) => {
+    try {
+      const inbox = await storage.getInbox(req.params.id);
+      if (!inbox) {
+        return res.status(404).json({ error: 'Inbox not found' });
+      }
+
+      const emails = await storage.getEmailsByInboxId(inbox.id);
+      const unsyncedEmails = emails.filter(e => !e.syncedToDrive);
+
+      const results = [];
+      for (const email of unsyncedEmails) {
+        try {
+          // Create folder structure
+          const rootFolder = await getOrCreateFolder('AgentMail Emails');
+          const inboxFolder = await getOrCreateFolder(inbox.email, rootFolder.id!);
+          const senderFolder = await getOrCreateFolder(email.from, inboxFolder.id!);
+
+          // Format email content
+          const emailContent = `From: ${email.from}
+To: ${inbox.email}
+Subject: ${email.subject}
+Date: ${email.receivedAt.toLocaleString()}
+
+${email.body || email.htmlBody || '(No content)'}`;
+
+          // Create filename
+          const date = email.receivedAt.toISOString().split('T')[0];
+          const safeSubject = email.subject.replace(/[^a-z0-9]/gi, '_').substring(0, 50);
+          const fileName = `${date}_${safeSubject}.txt`;
+
+          // Upload
+          const driveFile = await uploadEmailAsTextFile(
+            fileName,
+            emailContent,
+            senderFolder.id!
+          );
+
+          // Update record
+          await storage.updateEmailDriveSync(email.id, driveFile.id!);
+
+          results.push({
+            emailId: email.id,
+            success: true,
+            driveFileId: driveFile.id,
+          });
+        } catch (error: any) {
+          results.push({
+            emailId: email.id,
+            success: false,
+            error: error.message,
+          });
+        }
+      }
+
+      res.json({
+        total: unsyncedEmails.length,
+        synced: results.filter(r => r.success).length,
+        failed: results.filter(r => !r.success).length,
+        results,
+      });
+    } catch (error: any) {
+      console.error('Error bulk syncing to Google Drive:', error);
+      res.status(500).json({ error: error.message || 'Failed to bulk sync to Google Drive' });
+    }
+  });
 
   const httpServer = createServer(app);
-
   return httpServer;
 }
