@@ -82,7 +82,7 @@ export class MemStorage implements IStorage {
   async getEmailsByThreadId(threadId: string): Promise<Email[]> {
     return Array.from(this.emails.values())
       .filter((email) => email.threadId === threadId)
-      .sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime());
+      .sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
   }
 
   async getEmailByAgentmailMessageId(agentmailMessageId: string): Promise<Email | undefined> {
@@ -205,7 +205,7 @@ export class DbStorage implements IStorage {
 
   async getEmailsByThreadId(threadId: string): Promise<Email[]> {
     const result = await db.select().from(emails).where(eq(emails.threadId, threadId));
-    return result.sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime());
+    return result.sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
   }
 
   async getEmailByAgentmailMessageId(agentmailMessageId: string): Promise<Email | undefined> {

@@ -88,7 +88,7 @@ export default function EmailDetailCard({
               <EmailMessage
                 key={msg.id}
                 email={msg}
-                isExpanded={index === emails.length - 1}
+                isExpanded={index === 0}
                 onSyncToDrive={onSyncToDrive}
                 isSyncingToDrive={isSyncingToDrive}
               />
