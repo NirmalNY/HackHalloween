@@ -10,13 +10,19 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { type Inbox, type Email, type DriveEmail } from "@shared/schema";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { Cloud, Sparkles } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Cloud, Sparkles, Shield, X, Plus } from "lucide-react";
 
 export default function Home() {
   const { toast } = useToast();
   const [selectedEmail, setSelectedEmail] = useState<Email | DriveEmail | null>(null);
   const [useDriveAsSource, setUseDriveAsSource] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [isVerifiedEmailsDialogOpen, setIsVerifiedEmailsDialogOpen] = useState(false);
+  const [newVerifiedEmail, setNewVerifiedEmail] = useState("");
 
   useEffect(() => {
     setSelectedEmail(null);
@@ -203,6 +209,28 @@ export default function Home() {
     },
   });
 
+  // Update verified emails mutation
+  const updateVerifiedEmailsMutation = useMutation({
+    mutationFn: async ({ inboxId, verifiedEmails }: { inboxId: string; verifiedEmails: string[] }) => {
+      const res = await apiRequest('PATCH', `/api/inboxes/${inboxId}/verified-emails`, { verifiedEmails });
+      return res.json();
+    },
+    onSuccess: (data: Inbox) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/inboxes'] });
+      toast({
+        title: "Verified emails updated",
+        description: `${data.verifiedEmails.length} verified email(s) configured`,
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Failed to update verified emails",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
   // Archive email mutation
   const archiveEmailMutation = useMutation({
     mutationFn: async ({ emailId, archived }: { emailId: string; archived: boolean }) => {
@@ -303,6 +331,50 @@ export default function Home() {
     }
   };
 
+  const handleAddVerifiedEmail = () => {
+    if (!activeInbox || !newVerifiedEmail.trim()) return;
+    
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const normalizedEmail = newVerifiedEmail.trim().toLowerCase();
+    
+    if (!emailRegex.test(normalizedEmail)) {
+      toast({
+        title: "Invalid email format",
+        description: "Please enter a valid email address",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const currentVerifiedEmails = activeInbox.verifiedEmails || [];
+    if (currentVerifiedEmails.map(e => e.toLowerCase()).includes(normalizedEmail)) {
+      toast({
+        title: "Email already exists",
+        description: "This email is already in the verified list",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const updatedVerifiedEmails = [...currentVerifiedEmails, normalizedEmail];
+    updateVerifiedEmailsMutation.mutate({ 
+      inboxId: activeInbox.id, 
+      verifiedEmails: updatedVerifiedEmails 
+    });
+    setNewVerifiedEmail("");
+  };
+
+  const handleRemoveVerifiedEmail = (emailToRemove: string) => {
+    if (!activeInbox) return;
+    
+    const currentVerifiedEmails = activeInbox.verifiedEmails || [];
+    const updatedVerifiedEmails = currentVerifiedEmails.filter(email => email !== emailToRemove);
+    updateVerifiedEmailsMutation.mutate({ 
+      inboxId: activeInbox.id, 
+      verifiedEmails: updatedVerifiedEmails 
+    });
+  };
+
   const handleArchive = (emailId: string, archived: boolean) => {
     archiveEmailMutation.mutate({ emailId, archived });
   };
@@ -391,6 +463,99 @@ export default function Home() {
                   disabled={toggleAutoReplyMutation.isPending}
                   data-testid="switch-auto-reply"
                 />
+              </div>
+
+              <div className="p-4 bg-card rounded-md border">
+                <div className="flex items-start gap-3">
+                  <Shield className="h-5 w-5 text-muted-foreground mt-0.5" />
+                  <div className="flex-1">
+                    <Label className="text-sm font-medium">
+                      Verified Email Whitelist
+                    </Label>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Only allow emails from verified senders. Unverified senders will receive an automatic rejection message.
+                    </p>
+                    
+                    <Dialog open={isVerifiedEmailsDialogOpen} onOpenChange={setIsVerifiedEmailsDialogOpen}>
+                      <DialogTrigger asChild>
+                        <Button 
+                          variant="outline" 
+                          size="sm" 
+                          className="mt-3"
+                          data-testid="button-manage-verified-emails"
+                        >
+                          <Shield className="h-4 w-4 mr-2" />
+                          Manage Whitelist
+                          {activeInbox && activeInbox.verifiedEmails.length > 0 && (
+                            <Badge variant="secondary" className="ml-2">
+                              {activeInbox.verifiedEmails.length}
+                            </Badge>
+                          )}
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent className="sm:max-w-[500px]">
+                        <DialogHeader>
+                          <DialogTitle>Verified Email Whitelist</DialogTitle>
+                          <DialogDescription>
+                            Add email addresses that are allowed to interact with this inbox. Leave empty to accept all emails.
+                          </DialogDescription>
+                        </DialogHeader>
+                        
+                        <div className="space-y-4 mt-4">
+                          <div className="flex gap-2">
+                            <Input
+                              type="email"
+                              placeholder="email@example.com"
+                              value={newVerifiedEmail}
+                              onChange={(e) => setNewVerifiedEmail(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleAddVerifiedEmail();
+                                }
+                              }}
+                              data-testid="input-verified-email"
+                            />
+                            <Button 
+                              onClick={handleAddVerifiedEmail}
+                              disabled={updateVerifiedEmailsMutation.isPending}
+                              data-testid="button-add-verified-email"
+                            >
+                              <Plus className="h-4 w-4" />
+                            </Button>
+                          </div>
+                          
+                          {activeInbox && activeInbox.verifiedEmails.length > 0 ? (
+                            <div className="space-y-2 max-h-[300px] overflow-y-auto">
+                              {activeInbox.verifiedEmails.map((email) => (
+                                <div 
+                                  key={email}
+                                  className="flex items-center justify-between p-2 bg-muted rounded-md"
+                                  data-testid={`verified-email-${email}`}
+                                >
+                                  <span className="text-sm">{email}</span>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => handleRemoveVerifiedEmail(email)}
+                                    disabled={updateVerifiedEmailsMutation.isPending}
+                                    data-testid={`button-remove-verified-email-${email}`}
+                                  >
+                                    <X className="h-4 w-4" />
+                                  </Button>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-sm text-muted-foreground text-center py-4">
+                              No verified emails configured. All senders are allowed.
+                            </p>
+                          )}
+                        </div>
+                      </DialogContent>
+                    </Dialog>
+                  </div>
+                </div>
               </div>
             </div>
 

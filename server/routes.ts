@@ -154,6 +154,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Update verified emails for an inbox
+  app.patch("/api/inboxes/:id/verified-emails", async (req, res) => {
+    try {
+      const inbox = await storage.getInbox(req.params.id);
+      if (!inbox) {
+        return res.status(404).json({ error: 'Inbox not found' });
+      }
+
+      const { verifiedEmails } = req.body;
+      if (!Array.isArray(verifiedEmails)) {
+        return res.status(400).json({ error: 'verifiedEmails must be an array' });
+      }
+
+      // Validate and normalize each email
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      const normalizedEmails: string[] = [];
+      for (const email of verifiedEmails) {
+        if (typeof email !== 'string' || !emailRegex.test(email)) {
+          return res.status(400).json({ error: `Invalid email format: ${email}` });
+        }
+        // Normalize: trim and lowercase
+        normalizedEmails.push(email.trim().toLowerCase());
+      }
+
+      const updated = await storage.updateInboxVerifiedEmails(req.params.id, normalizedEmails);
+      res.json(updated);
+    } catch (error: any) {
+      console.error('Error updating verified emails:', error);
+      res.status(500).json({ error: error.message || 'Failed to update verified emails' });
+    }
+  });
+
   // Archive/unarchive an email
   app.patch("/api/emails/:id/archive", async (req, res) => {
     try {
@@ -222,6 +254,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const messageSenderEmail = extractEmailAddress(message.from);
         if (messageSenderEmail === inbox.email) {
           console.log('Skipping self-sent email');
+          continue;
+        }
+        
+        // Check if sender is verified (if verification is enabled)
+        // Normalize both sides for case-insensitive comparison
+        const normalizedSenderEmail = messageSenderEmail.toLowerCase();
+        const normalizedVerifiedEmails = inbox.verifiedEmails.map(e => e.toLowerCase());
+        
+        if (inbox.verifiedEmails.length > 0 && !normalizedVerifiedEmails.includes(normalizedSenderEmail)) {
+          console.log(`Unverified sender: ${messageSenderEmail}, rejecting email`);
+          
+          // Check if we already processed this message (sent rejection or stored it)
+          const existing = await storage.getEmailByAgentmailMessageId(messageId);
+          if (!existing) {
+            // Send rejection message
+            const rejectionMessage = "Your email is unverified. Please reach out to your IT admin for further permissions.";
+            try {
+              await replyToEmail(inbox.agentmailInboxId, messageId, rejectionMessage);
+              console.log(`Rejection email sent to ${messageSenderEmail}`);
+              
+              // Store a marker to prevent duplicate rejection messages
+              await storage.createEmail({
+                inboxId: inbox.id,
+                agentmailMessageId: messageId,
+                threadId: message.threadId || null,
+                from: message.from,
+                subject: `[REJECTED] ${message.subject || '(No subject)'}`,
+                body: `This email was rejected because the sender is not in the verified whitelist.`,
+                htmlBody: null,
+                receivedAt: new Date(message.timestamp || message.created_at),
+                syncedToDrive: null,
+                driveFileId: null,
+                metadata: { ...message, rejected: true },
+              });
+            } catch (replyError: any) {
+              console.error('Error sending rejection email:', replyError);
+            }
+          }
           continue;
         }
         
@@ -310,25 +380,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 const searchResults = await searchDriveFiles(analysis.searchQuery, 5);
                 console.log(`Found ${searchResults.length} documents in Google Drive`);
                 
-                // Download documents and prepare attachments
+                // Download documents and prepare attachments (deduplicate by filename)
                 const attachments: Array<{ filename: string; content: Buffer; contentType: string }> = [];
                 const successfulFiles: Array<{ name: string; webViewLink?: string }> = [];
+                const seenFilenames = new Set<string>();
                 
                 for (const file of searchResults) {
+                  const filename = file.name || 'document';
+                  
+                  // Skip duplicate filenames
+                  if (seenFilenames.has(filename)) {
+                    console.log(`Skipping duplicate file: ${filename}`);
+                    continue;
+                  }
+                  
                   try {
                     const fileContent = await downloadFile(file.id!);
                     attachments.push({
-                      filename: file.name || 'document',
+                      filename,
                       content: fileContent,
                       contentType: file.mimeType || 'application/octet-stream',
                     });
                     successfulFiles.push({
-                      name: file.name || 'Unnamed',
+                      name: filename,
                       webViewLink: file.webViewLink
                     });
-                    console.log(`Downloaded: ${file.name}`);
+                    seenFilenames.add(filename);
+                    console.log(`Downloaded: ${filename}`);
                   } catch (downloadError: any) {
-                    console.error(`Error downloading ${file.name}:`, downloadError);
+                    console.error(`Error downloading ${filename}:`, downloadError);
                   }
                 }
                 

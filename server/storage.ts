@@ -10,6 +10,7 @@ export interface IStorage {
   getAllInboxes(): Promise<Inbox[]>;
   createInbox(inbox: InsertInbox): Promise<Inbox>;
   updateInboxAutoReply(id: string, enabled: boolean): Promise<Inbox | undefined>;
+  updateInboxVerifiedEmails(id: string, verifiedEmails: string[]): Promise<Inbox | undefined>;
   
   getEmail(id: string): Promise<Email | undefined>;
   getEmailsByInboxId(inboxId: string): Promise<Email[]>;
@@ -52,6 +53,7 @@ export class MemStorage implements IStorage {
       ...insertInbox,
       domain: insertInbox.domain || null,
       autoReplyEnabled: false,
+      verifiedEmails: [],
       id,
       createdAt: new Date(),
     };
@@ -66,6 +68,18 @@ export class MemStorage implements IStorage {
     const updated: Inbox = {
       ...inbox,
       autoReplyEnabled: enabled,
+    };
+    this.inboxes.set(id, updated);
+    return updated;
+  }
+
+  async updateInboxVerifiedEmails(id: string, verifiedEmails: string[]): Promise<Inbox | undefined> {
+    const inbox = this.inboxes.get(id);
+    if (!inbox) return undefined;
+
+    const updated: Inbox = {
+      ...inbox,
+      verifiedEmails,
     };
     this.inboxes.set(id, updated);
     return updated;
@@ -218,6 +232,17 @@ export class DbStorage implements IStorage {
 
     await db.update(inboxes)
       .set({ autoReplyEnabled: enabled })
+      .where(eq(inboxes.id, id));
+    
+    return await this.getInbox(id);
+  }
+
+  async updateInboxVerifiedEmails(id: string, verifiedEmails: string[]): Promise<Inbox | undefined> {
+    const inbox = await this.getInbox(id);
+    if (!inbox) return undefined;
+
+    await db.update(inboxes)
+      .set({ verifiedEmails })
       .where(eq(inboxes.id, id));
     
     return await this.getInbox(id);

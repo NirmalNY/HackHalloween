@@ -9,6 +9,7 @@ export const inboxes = pgTable("inboxes", {
   domain: text("domain"),
   agentmailInboxId: text("agentmail_inbox_id").notNull(),
   autoReplyEnabled: boolean("auto_reply_enabled").notNull().default(false),
+  verifiedEmails: text("verified_emails").array().notNull().default(sql`ARRAY[]::text[]`),
   createdAt: timestamp("created_at").notNull().default(sql`now()`),
 });
 
