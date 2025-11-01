@@ -42,7 +42,7 @@ export default function InboxDetailsCard({ inbox }: InboxDetailsCardProps) {
         <div className="space-y-3">
           <div>
             <div className="flex items-center justify-between gap-2 mb-1">
-              <span className="text-sm font-medium text-foreground">Email Address</span>
+              <span className="text-sm font-medium text-foreground">Inbox Email Address</span>
               <Button
                 variant="ghost"
                 size="sm"
@@ -59,28 +59,6 @@ export default function InboxDetailsCard({ inbox }: InboxDetailsCardProps) {
             </div>
             <code className="block px-3 py-2 bg-muted rounded-md text-sm font-mono text-foreground break-all" data-testid="text-inbox-email">
               {inbox.email}
-            </code>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-1">
-              <span className="text-sm font-medium text-foreground">Inbox ID</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => copyToClipboard(inbox.id, 'id')}
-                className="h-8"
-                data-testid="button-copy-id"
-              >
-                {copiedField === 'id' ? (
-                  <CheckCircle2 className="w-4 h-4 text-green-600" />
-                ) : (
-                  <Copy className="w-4 h-4" />
-                )}
-              </Button>
-            </div>
-            <code className="block px-3 py-2 bg-muted rounded-md text-sm font-mono text-foreground break-all" data-testid="text-inbox-id">
-              {inbox.id}
             </code>
           </div>
 

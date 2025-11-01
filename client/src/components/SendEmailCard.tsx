@@ -27,12 +27,12 @@ export default function SendEmailCard({ onSendEmail, isSending, hasInbox }: Send
       <CardHeader>
         <div className="flex items-center gap-2">
           <Send className="w-5 h-5 text-primary" />
-          <CardTitle className="text-lg font-medium">Send Test Email</CardTitle>
+          <CardTitle className="text-lg font-medium">Contact Users Manually</CardTitle>
         </div>
         <CardDescription>
           {hasInbox 
-            ? "Send a test email from your AgentMail inbox"
-            : "Create an inbox first to send emails"
+            ? "Send emails directly to users from your inbox"
+            : "Create an inbox first to contact users"
           }
         </CardDescription>
       </CardHeader>
