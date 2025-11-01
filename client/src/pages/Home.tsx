@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import Header from "@/components/Header";
-import CreateInboxCard from "@/components/CreateInboxCard";
 import SendEmailCard from "@/components/SendEmailCard";
 import InboxDetailsCard from "@/components/InboxDetailsCard";
 import EmailListCard from "@/components/EmailListCard";
@@ -22,12 +21,30 @@ export default function Home() {
     setSelectedEmail(null);
   }, [useDriveAsSource]);
 
+  // Auto-initialize inbox
+  const initInboxMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('POST', '/api/inboxes/init');
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/inboxes'] });
+    },
+  });
+
   // Fetch inboxes
   const { data: inboxes = [], isLoading: isLoadingInboxes } = useQuery<Inbox[]>({
     queryKey: ['/api/inboxes'],
   });
 
   const activeInbox = inboxes[0];
+
+  // Auto-initialize inbox if none exists
+  useEffect(() => {
+    if (!isLoadingInboxes && inboxes.length === 0 && !initInboxMutation.isPending) {
+      initInboxMutation.mutate();
+    }
+  }, [isLoadingInboxes, inboxes.length]);
 
   // Fetch emails from memory storage
   const { data: emailsFromStorage = [], isLoading: isLoadingStorageEmails } = useQuery<Email[]>({
@@ -197,16 +214,10 @@ export default function Home() {
       
       <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {!activeInbox ? (
-          <div className="max-w-2xl mx-auto">
-            <CreateInboxCard 
-              onCreateInbox={handleCreateInbox}
-              isCreating={createInboxMutation.isPending}
-            />
-            <div className="text-center py-12">
-              <p className="text-muted-foreground">
-                Create an inbox to get started with AgentMail SDK
-              </p>
-            </div>
+          <div className="text-center py-12">
+            <p className="text-muted-foreground">
+              {initInboxMutation.isPending || isLoadingInboxes ? "Initializing your inbox..." : "Loading..."}
+            </p>
           </div>
         ) : (
           <div className="space-y-6">

@@ -6,32 +6,30 @@ import { getOrCreateFolder, uploadEmailAsTextFile, getEmailsFromDrive } from "./
 import { insertInboxSchema, insertEmailSchema } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Create a new inbox
-  app.post("/api/inboxes", async (req, res) => {
+  // Initialize or get the single inbox
+  app.post("/api/inboxes/init", async (req, res) => {
     try {
-      const bodySchema = insertInboxSchema.pick({ domain: true });
-      const parseResult = bodySchema.safeParse(req.body);
-      
-      if (!parseResult.success) {
-        return res.status(400).json({ 
-          error: 'Invalid request body',
-          details: parseResult.error.errors,
-        });
+      // Check if we already have an inbox
+      const existingInboxes = await storage.getAllInboxes();
+      if (existingInboxes.length > 0) {
+        return res.json(existingInboxes[0]);
       }
       
-      const agentmailInbox = await createInbox(parseResult.data.domain || undefined);
+      // Create new inbox
+      console.log('Creating AgentMail inbox...');
+      const agentmailInbox = await createInbox(null);
       console.log('AgentMail inbox response:', agentmailInbox);
       
       const inbox = await storage.createInbox({
-        email: agentmailInbox.email,
-        domain: agentmailInbox.domain || null,
-        agentmailInboxId: agentmailInbox.inbox_id || agentmailInbox.id || agentmailInbox.inboxId,
+        email: agentmailInbox.inboxId,
+        domain: null,
+        agentmailInboxId: agentmailInbox.inboxId,
       });
       
       res.json(inbox);
     } catch (error: any) {
-      console.error('Error creating inbox:', error);
-      res.status(500).json({ error: error.message || 'Failed to create inbox' });
+      console.error('Error initializing inbox:', error);
+      res.status(500).json({ error: error.message || 'Failed to initialize inbox' });
     }
   });
 
