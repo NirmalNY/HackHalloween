@@ -146,21 +146,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   if (attachment.attachmentId) {
                     // Download from AgentMail using attachment ID
                     console.log(`Downloading attachment ${attachmentName} with ID ${attachment.attachmentId}`);
-                    const attachmentData: any = await getAttachment(
+                    attachmentContent = await getAttachment(
                       inbox.agentmailInboxId, 
                       messageId, 
                       attachment.attachmentId
                     );
-                    
-                    // The response might have content as base64 or raw data
-                    if (attachmentData.content) {
-                      attachmentContent = Buffer.from(attachmentData.content, 'base64');
-                    } else if (attachmentData.data) {
-                      attachmentContent = Buffer.from(attachmentData.data, 'base64');
-                    } else {
-                      console.error('Attachment data has no content:', attachmentData);
-                      continue;
-                    }
                   } else if (attachment.content) {
                     // Base64 encoded content
                     attachmentContent = Buffer.from(attachment.content, 'base64');
@@ -211,6 +201,13 @@ ${email.body || email.htmlBody || '(No content)'}`;
             );
 
             await storage.updateEmailDriveSync(email.id, driveFile.id!, driveFile.webViewLink || '');
+            
+            // Save attachment metadata to the database
+            if (uploadedFiles.length > 0) {
+              await storage.updateEmail(email.id, {
+                attachments: uploadedFiles as any,
+              });
+            }
             
             syncResults.push({
               emailId: email.id,

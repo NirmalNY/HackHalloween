@@ -22,6 +22,7 @@ export const emails = pgTable("emails", {
   receivedAt: timestamp("received_at").notNull(),
   syncedToDrive: timestamp("synced_to_drive"),
   driveFileId: text("drive_file_id"),
+  attachments: jsonb("attachments"),
   metadata: jsonb("metadata"),
 });
 

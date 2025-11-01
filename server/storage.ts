@@ -14,6 +14,7 @@ export interface IStorage {
   getEmailsByInboxId(inboxId: string): Promise<Email[]>;
   getEmailByAgentmailMessageId(agentmailMessageId: string): Promise<Email | undefined>;
   createEmail(email: InsertEmail): Promise<Email>;
+  updateEmail(id: string, updates: Partial<Email>): Promise<Email | undefined>;
   updateEmailDriveSync(id: string, driveFileId: string, webViewLink: string): Promise<Email | undefined>;
 }
 
@@ -78,10 +79,23 @@ export class MemStorage implements IStorage {
       receivedAt: insertEmail.receivedAt || new Date(),
       syncedToDrive: insertEmail.syncedToDrive || null,
       driveFileId: insertEmail.driveFileId || null,
+      attachments: insertEmail.attachments || null,
       metadata: insertEmail.metadata || null,
     };
     this.emails.set(id, email);
     return email;
+  }
+
+  async updateEmail(id: string, updates: Partial<Email>): Promise<Email | undefined> {
+    const email = this.emails.get(id);
+    if (!email) return undefined;
+
+    const updated: Email = {
+      ...email,
+      ...updates,
+    };
+    this.emails.set(id, updated);
+    return updated;
   }
 
   async updateEmailDriveSync(id: string, driveFileId: string, webViewLink: string): Promise<Email | undefined> {
@@ -155,6 +169,17 @@ export class DbStorage implements IStorage {
     };
     await db.insert(emails).values(email);
     return { ...email, receivedAt: insertEmail.receivedAt || new Date() } as Email;
+  }
+
+  async updateEmail(id: string, updates: Partial<Email>): Promise<Email | undefined> {
+    const email = await this.getEmail(id);
+    if (!email) return undefined;
+
+    await db.update(emails)
+      .set(updates as any)
+      .where(eq(emails.id, id));
+    
+    return await this.getEmail(id);
   }
 
   async updateEmailDriveSync(id: string, driveFileId: string, webViewLink: string): Promise<Email | undefined> {

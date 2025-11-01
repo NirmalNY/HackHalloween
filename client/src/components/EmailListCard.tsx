@@ -1,7 +1,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Mail, RefreshCw, CloudUpload, CheckCircle2, Cloud } from "lucide-react";
+import { Mail, RefreshCw, CloudUpload, CheckCircle2, Cloud, Paperclip } from "lucide-react";
 import { type Email, type DriveEmail } from "@shared/schema";
 
 type EmailOrDrive = Email | DriveEmail;
@@ -108,6 +108,12 @@ export default function EmailListCard({
                         <span className="text-sm font-medium text-foreground truncate">
                           {email.from}
                         </span>
+                        {!isDrive && email.attachments && Array.isArray(email.attachments) && (email.attachments as any[]).length > 0 && (
+                          <Badge variant="outline" className="text-xs flex-shrink-0">
+                            <Paperclip className="w-3 h-3 mr-1" />
+                            {(email.attachments as any[]).length}
+                          </Badge>
+                        )}
                         {isDrive ? (
                           <Badge variant="secondary" className="text-xs flex-shrink-0">
                             <Cloud className="w-3 h-3 mr-1" />

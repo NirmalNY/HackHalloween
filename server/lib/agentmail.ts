@@ -63,6 +63,22 @@ export async function getMessage(inboxId: string, messageId: string) {
 }
 
 export async function getAttachment(inboxId: string, messageId: string, attachmentId: string) {
-  const client = await getAgentMailClient();
-  return await client.inboxes.messages.attachments.get(inboxId, messageId, attachmentId);
+  const apiKey = process.env.AGENTMAIL_API_KEY;
+  if (!apiKey) {
+    throw new Error('AGENTMAIL_API_KEY environment variable is not set');
+  }
+  
+  const url = `https://api.agentmail.to/v0/inboxes/${inboxId}/messages/${messageId}/attachments/${attachmentId}`;
+  const response = await fetch(url, {
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+    },
+  });
+  
+  if (!response.ok) {
+    throw new Error(`Failed to download attachment: ${response.status} ${response.statusText}`);
+  }
+  
+  const arrayBuffer = await response.arrayBuffer();
+  return Buffer.from(arrayBuffer);
 }

@@ -1,7 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { X, CloudUpload, CheckCircle2, ExternalLink, Cloud } from "lucide-react";
+import { X, CloudUpload, CheckCircle2, ExternalLink, Cloud, Paperclip, FileText } from "lucide-react";
 import { type Email, type DriveEmail } from "@shared/schema";
 
 type EmailOrDrive = Email | DriveEmail;
@@ -133,6 +133,39 @@ export default function EmailDetailCard({
             {displayBody}
           </div>
         </div>
+
+        {/* Display attachments */}
+        {!isDrive && email.attachments && Array.isArray(email.attachments) && (email.attachments as any[]).length > 0 && (
+          <div>
+            <label className="text-sm font-medium text-foreground mb-2 block flex items-center gap-2">
+              <Paperclip className="w-4 h-4" />
+              Attachments ({(email.attachments as any[]).length})
+            </label>
+            <div className="space-y-2">
+              {(email.attachments as any[]).map((attachment: any, index: number) => (
+                <a
+                  key={index}
+                  href={attachment.webViewLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-3 p-3 bg-muted rounded-md hover:bg-accent transition-colors"
+                  data-testid={`link-attachment-${index}`}
+                >
+                  <FileText className="w-5 h-5 text-muted-foreground" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">
+                      {attachment.name}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {attachment.mimeType || 'Unknown type'}
+                    </p>
+                  </div>
+                  <ExternalLink className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
       </CardContent>
     </Card>
   );
