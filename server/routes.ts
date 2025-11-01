@@ -30,7 +30,8 @@ async function intelligentlyFileEmail(
     console.log('Folder suggestion:', suggestion);
     
     // If clarification is needed, send auto-reply and use General folder
-    if (suggestion.needsClarification && suggestion.clarificationQuestion) {
+    // BUT: Don't send clarification to ourselves to avoid infinite loops
+    if (suggestion.needsClarification && suggestion.clarificationQuestion && email.from !== inbox.email) {
       try {
         await replyToEmail(
           inbox.agentmailInboxId, 
