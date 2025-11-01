@@ -1,7 +1,8 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Mail, RefreshCw, CloudUpload, CheckCircle2, Cloud, Paperclip } from "lucide-react";
+import { Mail, RefreshCw, CloudUpload, CheckCircle2, Cloud, Paperclip, ChevronDown, ChevronRight } from "lucide-react";
+import { useState } from "react";
 import { type Email, type DriveEmail } from "@shared/schema";
 
 type EmailOrDrive = Email | DriveEmail;
@@ -55,8 +56,22 @@ export default function EmailListCard({
   selectedEmailId,
   onSelectEmail 
 }: EmailListCardProps) {
+  const [expandedThreads, setExpandedThreads] = useState<Set<string>>(new Set());
   const unsyncedCount = emails.filter(e => !isDriveEmail(e) && !e.syncedToDrive).length;
   const hasDriveEmails = emails.length > 0 && isDriveEmail(emails[0]);
+
+  const toggleThread = (threadKey: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setExpandedThreads(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(threadKey)) {
+        newSet.delete(threadKey);
+      } else {
+        newSet.add(threadKey);
+      }
+      return newSet;
+    });
+  };
 
   return (
     <Card>
@@ -112,79 +127,136 @@ export default function EmailListCard({
           </div>
         ) : (
           <div className="space-y-2">
-            {Array.from(groupEmailsByThread(emails).values()).map((threadEmails) => {
+            {Array.from(groupEmailsByThread(emails).entries()).map(([threadKey, threadEmails]) => {
               const email = threadEmails[0]; // Show the most recent email in the thread
               const isDrive = isDriveEmail(email);
-              const displayDate = isDrive ? new Date(email.date).toLocaleDateString() : new Date(email.receivedAt).toLocaleDateString();
-              const displayBody = isDrive ? email.content : (email.body || email.htmlBody);
+              const isExpanded = expandedThreads.has(threadKey);
+              const hasMultipleMessages = threadEmails.length > 1;
               
               return (
-                <div
-                  key={email.id}
-                  className={`p-4 rounded-md border hover-elevate cursor-pointer ${
-                    selectedEmailId === email.id ? 'bg-accent border-accent-border' : 'bg-background'
-                  }`}
-                  onClick={() => onSelectEmail(email)}
-                  data-testid={`email-item-${email.id}`}
-                >
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-sm font-medium text-foreground truncate">
-                          {email.from}
-                        </span>
-                        {threadEmails.length > 1 && (
-                          <Badge variant="secondary" className="text-xs flex-shrink-0">
-                            {threadEmails.length} messages
-                          </Badge>
-                        )}
-                        {email.attachments && Array.isArray(email.attachments) && (email.attachments as any[]).length > 0 && (
-                          <Badge variant="outline" className="text-xs flex-shrink-0">
-                            <Paperclip className="w-3 h-3 mr-1" />
-                            {(email.attachments as any[]).length}
-                          </Badge>
-                        )}
-                        {isDrive ? (
-                          <Badge variant="secondary" className="text-xs flex-shrink-0">
-                            <Cloud className="w-3 h-3 mr-1" />
-                            Drive
-                          </Badge>
-                        ) : email.syncedToDrive && (
-                          <Badge variant="secondary" className="text-xs flex-shrink-0">
-                            <CheckCircle2 className="w-3 h-3 mr-1" />
-                            Synced
-                          </Badge>
-                        )}
+                <div key={threadKey} className="space-y-1">
+                  {/* Main thread item */}
+                  <div
+                    className={`p-4 rounded-md border hover-elevate cursor-pointer ${
+                      selectedEmailId === email.id ? 'bg-accent border-accent-border' : 'bg-background'
+                    }`}
+                    onClick={() => onSelectEmail(email)}
+                    data-testid={`email-item-${email.id}`}
+                  >
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          {hasMultipleMessages && (
+                            <button
+                              onClick={(e) => toggleThread(threadKey, e)}
+                              className="flex items-center text-muted-foreground hover:text-foreground"
+                              data-testid={`button-toggle-thread-${email.id}`}
+                            >
+                              {isExpanded ? (
+                                <ChevronDown className="w-4 h-4" />
+                              ) : (
+                                <ChevronRight className="w-4 h-4" />
+                              )}
+                            </button>
+                          )}
+                          <span className="text-sm font-medium text-foreground truncate">
+                            {email.from}
+                          </span>
+                          {hasMultipleMessages && (
+                            <Badge 
+                              variant="secondary" 
+                              className="text-xs flex-shrink-0 cursor-pointer hover-elevate"
+                              onClick={(e) => toggleThread(threadKey, e)}
+                              data-testid={`badge-thread-count-${email.id}`}
+                            >
+                              {threadEmails.length} messages
+                            </Badge>
+                          )}
+                          {email.attachments && Array.isArray(email.attachments) && (email.attachments as any[]).length > 0 && (
+                            <Badge variant="outline" className="text-xs flex-shrink-0">
+                              <Paperclip className="w-3 h-3 mr-1" />
+                              {(email.attachments as any[]).length}
+                            </Badge>
+                          )}
+                          {isDrive ? (
+                            <Badge variant="secondary" className="text-xs flex-shrink-0">
+                              <Cloud className="w-3 h-3 mr-1" />
+                              Drive
+                            </Badge>
+                          ) : email.syncedToDrive && (
+                            <Badge variant="secondary" className="text-xs flex-shrink-0">
+                              <CheckCircle2 className="w-3 h-3 mr-1" />
+                              Synced
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-sm font-medium text-foreground truncate">
+                          {email.subject}
+                        </p>
                       </div>
-                      <p className="text-sm font-medium text-foreground truncate">
-                        {email.subject}
-                      </p>
+                      <span className="text-xs text-muted-foreground flex-shrink-0">
+                        {isDriveEmail(email) ? new Date(email.date).toLocaleDateString() : new Date(email.receivedAt).toLocaleDateString()}
+                      </span>
                     </div>
-                    <span className="text-xs text-muted-foreground flex-shrink-0">
-                      {displayDate}
-                    </span>
+                    {(isDriveEmail(email) ? email.content : (email.body || email.htmlBody)) && (
+                      <p className="text-sm text-muted-foreground line-clamp-2">
+                        {isDriveEmail(email) ? email.content : (email.body || email.htmlBody)}
+                      </p>
+                    )}
+                    {!isDrive && !email.syncedToDrive && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSyncToDrive(email.id);
+                        }}
+                        disabled={isSyncingToDrive}
+                        className="mt-2"
+                        data-testid={`button-sync-to-drive-${email.id}`}
+                      >
+                        <CloudUpload className="w-3 h-3 mr-2" />
+                        Sync to Drive
+                      </Button>
+                    )}
                   </div>
-                  {displayBody && (
-                    <p className="text-sm text-muted-foreground line-clamp-2">
-                      {displayBody}
-                    </p>
-                  )}
-                  {!isDrive && !email.syncedToDrive && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSyncToDrive(email.id);
-                      }}
-                      disabled={isSyncingToDrive}
-                      className="mt-2"
-                      data-testid={`button-sync-to-drive-${email.id}`}
-                    >
-                      <CloudUpload className="w-3 h-3 mr-2" />
-                      Sync to Drive
-                    </Button>
-                  )}
+
+                  {/* Expanded thread messages */}
+                  {isExpanded && threadEmails.slice(1).map((threadEmail) => {
+                    const isThreadDrive = isDriveEmail(threadEmail);
+                    return (
+                      <div
+                        key={threadEmail.id}
+                        className={`ml-6 p-3 rounded-md border hover-elevate cursor-pointer ${
+                          selectedEmailId === threadEmail.id ? 'bg-accent border-accent-border' : 'bg-muted'
+                        }`}
+                        onClick={() => onSelectEmail(threadEmail)}
+                        data-testid={`email-item-${threadEmail.id}`}
+                      >
+                        <div className="flex items-start justify-between gap-2 mb-1">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 mb-1">
+                              <span className="text-xs font-medium text-foreground truncate">
+                                {threadEmail.from}
+                              </span>
+                              {threadEmail.attachments && Array.isArray(threadEmail.attachments) && (threadEmail.attachments as any[]).length > 0 && (
+                                <Badge variant="outline" className="text-xs flex-shrink-0">
+                                  <Paperclip className="w-3 h-3 mr-1" />
+                                  {(threadEmail.attachments as any[]).length}
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="text-xs text-muted-foreground line-clamp-1">
+                              {isThreadDrive ? threadEmail.content : (threadEmail.body || threadEmail.htmlBody)}
+                            </p>
+                          </div>
+                          <span className="text-xs text-muted-foreground flex-shrink-0">
+                            {isThreadDrive ? new Date(threadEmail.date).toLocaleDateString() : new Date(threadEmail.receivedAt).toLocaleDateString()}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               );
             })}
