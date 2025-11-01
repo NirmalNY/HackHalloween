@@ -15,7 +15,7 @@ import { Cloud, Sparkles } from "lucide-react";
 export default function Home() {
   const { toast } = useToast();
   const [selectedEmail, setSelectedEmail] = useState<Email | DriveEmail | null>(null);
-  const [useDriveAsSource, setUseDriveAsSource] = useState(true);
+  const [useDriveAsSource, setUseDriveAsSource] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
 
   useEffect(() => {
