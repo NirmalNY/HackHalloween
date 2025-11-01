@@ -166,6 +166,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Archive/unarchive all emails in an inbox
+  app.post("/api/inboxes/:id/archive-all", async (req, res) => {
+    try {
+      const inbox = await storage.getInbox(req.params.id);
+      if (!inbox) {
+        return res.status(404).json({ error: 'Inbox not found' });
+      }
+
+      const { archived } = req.body;
+      if (typeof archived !== 'boolean') {
+        return res.status(400).json({ error: 'archived must be a boolean' });
+      }
+
+      const count = await storage.archiveAllEmails(req.params.id, archived);
+      res.json({ count, archived });
+    } catch (error: any) {
+      console.error('Error archiving all emails:', error);
+      res.status(500).json({ error: error.message || 'Failed to archive all emails' });
+    }
+  });
+
   // Fetch messages from AgentMail and sync to storage and Google Drive
   app.post("/api/inboxes/:id/sync", async (req, res) => {
     try {

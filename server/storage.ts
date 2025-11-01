@@ -2,7 +2,7 @@ import { type Inbox, type InsertInbox, type Email, type InsertEmail, inboxes, em
 import { randomUUID } from "crypto";
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
-import { eq } from "drizzle-orm";
+import { eq, and, ne } from "drizzle-orm";
 
 export interface IStorage {
   getInbox(id: string): Promise<Inbox | undefined>;
@@ -19,6 +19,7 @@ export interface IStorage {
   updateEmail(id: string, updates: Partial<Email>): Promise<Email | undefined>;
   updateEmailDriveSync(id: string, driveFileId: string, webViewLink: string): Promise<Email | undefined>;
   archiveEmail(id: string, archived: boolean): Promise<Email | undefined>;
+  archiveAllEmails(inboxId: string, archived: boolean): Promise<number>;
   markEmailAsRead(id: string, read: boolean): Promise<Email | undefined>;
 }
 
@@ -155,6 +156,21 @@ export class MemStorage implements IStorage {
     return updated;
   }
 
+  async archiveAllEmails(inboxId: string, archived: boolean): Promise<number> {
+    let count = 0;
+    for (const email of this.emails.values()) {
+      if (email.inboxId === inboxId && email.archived !== archived) {
+        const updated: Email = {
+          ...email,
+          archived,
+        };
+        this.emails.set(email.id, updated);
+        count++;
+      }
+    }
+    return count;
+  }
+
   async markEmailAsRead(id: string, read: boolean): Promise<Email | undefined> {
     const email = this.emails.get(id);
     if (!email) return undefined;
@@ -277,6 +293,19 @@ export class DbStorage implements IStorage {
       .where(eq(emails.id, id));
     
     return await this.getEmail(id);
+  }
+
+  async archiveAllEmails(inboxId: string, archived: boolean): Promise<number> {
+    const result = await db.update(emails)
+      .set({ archived })
+      .where(
+        and(
+          eq(emails.inboxId, inboxId),
+          ne(emails.archived, archived)
+        )
+      );
+    
+    return result.rowCount || 0;
   }
 
   async markEmailAsRead(id: string, read: boolean): Promise<Email | undefined> {

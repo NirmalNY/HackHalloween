@@ -239,6 +239,31 @@ export default function Home() {
     },
   });
 
+  // Archive all emails mutation
+  const archiveAllEmailsMutation = useMutation({
+    mutationFn: async ({ inboxId, archived }: { inboxId: string; archived: boolean }) => {
+      const res = await apiRequest('POST', `/api/inboxes/${inboxId}/archive-all`, { archived });
+      return res.json();
+    },
+    onSuccess: (data: { count: number; archived: boolean }) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/inboxes', activeInbox?.id, 'emails'] });
+      setSelectedEmail(null);
+      toast({
+        title: data.archived ? `${data.count} emails archived` : `${data.count} emails restored`,
+        description: data.archived 
+          ? "All emails have been moved to archive." 
+          : "All emails have been restored to inbox.",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Failed to archive emails",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleCreateInbox = () => {
     createInboxMutation.mutate();
   };
@@ -292,6 +317,12 @@ export default function Home() {
     // Mark email as read if it's unread and from database (not Drive)
     if ('read' in email && !email.read && !useDriveAsSource) {
       markAsReadMutation.mutate({ emailId: email.id, read: true });
+    }
+  };
+
+  const handleArchiveAll = (archived: boolean) => {
+    if (activeInbox) {
+      archiveAllEmailsMutation.mutate({ inboxId: activeInbox.id, archived });
     }
   };
 
@@ -374,6 +405,7 @@ export default function Home() {
                 selectedEmailId={selectedEmail?.id}
                 onSelectEmail={handleSelectEmail}
                 onArchive={handleArchive}
+                onArchiveAll={handleArchiveAll}
                 showArchived={showArchived}
                 onToggleView={handleToggleView}
               />

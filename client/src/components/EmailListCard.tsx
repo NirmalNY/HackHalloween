@@ -46,6 +46,7 @@ interface EmailListCardProps {
   selectedEmailId?: string;
   onSelectEmail: (email: EmailOrDrive) => void;
   onArchive?: (emailId: string, archived: boolean) => void;
+  onArchiveAll?: (archived: boolean) => void;
   showArchived?: boolean;
   onToggleView?: () => void;
 }
@@ -60,6 +61,7 @@ export default function EmailListCard({
   selectedEmailId,
   onSelectEmail,
   onArchive,
+  onArchiveAll,
   showArchived = false,
   onToggleView
 }: EmailListCardProps) {
@@ -97,6 +99,26 @@ export default function EmailListCard({
             </CardTitle>
           </div>
           <div className="flex items-center gap-2">
+            {!hasDriveEmails && onArchiveAll && emails.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onArchiveAll(!showArchived)}
+                data-testid="button-archive-all"
+              >
+                {showArchived ? (
+                  <>
+                    <ArchiveX className="w-4 h-4 mr-2" />
+                    Restore All
+                  </>
+                ) : (
+                  <>
+                    <Archive className="w-4 h-4 mr-2" />
+                    Archive All
+                  </>
+                )}
+              </Button>
+            )}
             {!hasDriveEmails && onToggleView && (
               <Button
                 variant="outline"
