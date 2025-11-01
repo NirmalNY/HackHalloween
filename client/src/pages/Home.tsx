@@ -228,6 +228,17 @@ export default function Home() {
     },
   });
 
+  // Mark email as read mutation
+  const markAsReadMutation = useMutation({
+    mutationFn: async ({ emailId, read }: { emailId: string; read: boolean }) => {
+      const res = await apiRequest('PATCH', `/api/emails/${emailId}/read`, { read });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/inboxes', activeInbox?.id, 'emails'] });
+    },
+  });
+
   const handleCreateInbox = () => {
     createInboxMutation.mutate();
   };
@@ -274,6 +285,14 @@ export default function Home() {
   const handleToggleView = () => {
     setShowArchived(!showArchived);
     setSelectedEmail(null);
+  };
+
+  const handleSelectEmail = (email: Email | DriveEmail) => {
+    setSelectedEmail(email);
+    // Mark email as read if it's unread and from database (not Drive)
+    if ('read' in email && !email.read && !useDriveAsSource) {
+      markAsReadMutation.mutate({ emailId: email.id, read: true });
+    }
   };
 
   return (
@@ -353,7 +372,7 @@ export default function Home() {
                 isSyncing={syncEmailsMutation.isPending}
                 isSyncingToDrive={syncToDriveMutation.isPending || syncAllToDriveMutation.isPending}
                 selectedEmailId={selectedEmail?.id}
-                onSelectEmail={setSelectedEmail}
+                onSelectEmail={handleSelectEmail}
                 onArchive={handleArchive}
                 showArchived={showArchived}
                 onToggleView={handleToggleView}

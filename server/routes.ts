@@ -714,6 +714,28 @@ ${email.body || email.htmlBody || '(No content)'}`;
     }
   });
 
+  // Mark an email as read/unread
+  app.patch("/api/emails/:id/read", async (req, res) => {
+    try {
+      const { read } = req.body;
+      
+      if (typeof read !== 'boolean') {
+        return res.status(400).json({ error: 'Invalid request body. "read" must be a boolean' });
+      }
+
+      const email = await storage.markEmailAsRead(req.params.id, read);
+      
+      if (!email) {
+        return res.status(404).json({ error: 'Email not found' });
+      }
+
+      res.json(email);
+    } catch (error: any) {
+      console.error('Error marking email as read:', error);
+      res.status(500).json({ error: error.message || 'Failed to mark email as read' });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

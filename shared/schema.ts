@@ -27,6 +27,7 @@ export const emails = pgTable("emails", {
   attachments: jsonb("attachments"),
   metadata: jsonb("metadata"),
   archived: boolean("archived").notNull().default(false),
+  read: boolean("read").notNull().default(false),
 });
 
 export const insertInboxSchema = createInsertSchema(inboxes).omit({
@@ -37,6 +38,7 @@ export const insertInboxSchema = createInsertSchema(inboxes).omit({
 export const insertEmailSchema = createInsertSchema(emails).omit({
   id: true,
   archived: true,
+  read: true,
 });
 
 export type InsertInbox = z.infer<typeof insertInboxSchema>;

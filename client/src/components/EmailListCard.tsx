@@ -163,13 +163,18 @@ export default function EmailListCard({
               const isDrive = isDriveEmail(email);
               const isExpanded = expandedThreads.has(threadKey);
               const hasMultipleMessages = threadEmails.length > 1;
+              const isUnread = !isDrive && !email.read;
               
               return (
                 <div key={threadKey} className="space-y-1">
                   {/* Main thread item */}
                   <div
                     className={`p-4 rounded-md border hover-elevate cursor-pointer ${
-                      selectedEmailId === email.id ? 'bg-accent border-accent-border' : 'bg-background'
+                      selectedEmailId === email.id 
+                        ? 'bg-accent border-accent-border' 
+                        : isUnread
+                          ? 'bg-blue-50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-900/40'
+                          : 'bg-background'
                     }`}
                     onClick={() => onSelectEmail(email)}
                     data-testid={`email-item-${email.id}`}
@@ -190,7 +195,7 @@ export default function EmailListCard({
                               )}
                             </button>
                           )}
-                          <span className="text-sm font-medium text-foreground truncate">
+                          <span className={`text-sm truncate ${isUnread ? 'font-semibold text-foreground' : 'font-medium text-foreground'}`}>
                             {email.from}
                           </span>
                           {hasMultipleMessages && (
@@ -221,7 +226,7 @@ export default function EmailListCard({
                             </Badge>
                           )}
                         </div>
-                        <p className="text-sm font-medium text-foreground truncate">
+                        <p className={`text-sm truncate ${isUnread ? 'font-bold text-foreground' : 'font-medium text-foreground'}`}>
                           {email.subject}
                         </p>
                       </div>
