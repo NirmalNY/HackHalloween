@@ -184,7 +184,14 @@ ${email.body || email.htmlBody || '(No content)'}`;
       }
 
       const { to, subject, text } = parseResult.data;
-      const result = await sendEmail(inbox.agentmailInboxId, to, subject, text || '');
+      console.log('Sending email with:', { to, subject, text, inboxId: inbox.agentmailInboxId });
+      
+      // Ensure all fields are strings
+      const emailTo = to || '';
+      const emailSubject = subject || '';
+      const emailText = text || '';
+      
+      const result = await sendEmail(inbox.agentmailInboxId, emailTo, emailSubject, emailText);
       res.json(result);
     } catch (error: any) {
       console.error('Error sending email:', error);
