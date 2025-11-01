@@ -125,6 +125,40 @@ export async function uploadEmailAsTextFile(
   return response.data;
 }
 
+export async function uploadFile(
+  fileName: string,
+  content: Buffer | string,
+  mimeType: string,
+  folderId?: string
+) {
+  const drive = await getUncachableGoogleDriveClient();
+  const { Readable } = await import('stream');
+  
+  const fileMetadata: any = {
+    name: fileName,
+  };
+  
+  if (folderId) {
+    fileMetadata.parents = [folderId];
+  }
+  
+  // Convert content to stream
+  const stream = Readable.from(typeof content === 'string' ? [content] : [content]);
+  
+  const media = {
+    mimeType: mimeType,
+    body: stream,
+  };
+  
+  const response = await drive.files.create({
+    requestBody: fileMetadata,
+    media: media,
+    fields: 'id, name, webViewLink, createdTime, modifiedTime, mimeType',
+  });
+  
+  return response.data;
+}
+
 export async function listFilesInFolder(folderId: string) {
   const drive = await getUncachableGoogleDriveClient();
   

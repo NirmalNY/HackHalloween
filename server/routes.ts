@@ -1,8 +1,8 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { createInbox, listMessages, sendEmail } from "./lib/agentmail";
-import { getOrCreateFolder, uploadEmailAsTextFile, getEmailsFromDrive } from "./lib/google-drive";
+import { createInbox, listMessages, sendEmail, getMessage } from "./lib/agentmail";
+import { getOrCreateFolder, uploadEmailAsTextFile, uploadFile, getEmailsFromDrive } from "./lib/google-drive";
 import { insertInboxSchema, insertEmailSchema } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -113,17 +113,78 @@ export async function registerRoutes(app: Express): Promise<Server> {
             const inboxFolder = await getOrCreateFolder(inbox.email, rootFolder.id!);
             const senderFolder = await getOrCreateFolder(email.from, inboxFolder.id!);
 
+            // Fetch full message details to get attachments
+            let fullMessage: any = message;
+            try {
+              fullMessage = await getMessage(inbox.agentmailInboxId, messageId);
+              console.log('Full message with attachments:', { 
+                messageId, 
+                hasAttachments: !!fullMessage.attachments,
+                attachmentCount: fullMessage.attachments?.length 
+              });
+            } catch (err) {
+              console.log('Could not fetch full message, using list data:', err);
+            }
+
+            const date = email.receivedAt.toISOString().split('T')[0];
+            const safeSubject = email.subject.replace(/[^a-z0-9]/gi, '_').substring(0, 50);
+            
+            const uploadedFiles: any[] = [];
+
+            // Handle attachments if they exist
+            if (fullMessage.attachments && fullMessage.attachments.length > 0) {
+              console.log(`Processing ${fullMessage.attachments.length} attachments`);
+              
+              for (const attachment of fullMessage.attachments) {
+                try {
+                  const attachmentName = attachment.filename || attachment.name || 'attachment';
+                  const mimeType = attachment.contentType || attachment.mimeType || 'application/octet-stream';
+                  
+                  // Get attachment content (could be base64 or URL)
+                  let attachmentContent: Buffer;
+                  if (attachment.content) {
+                    // Base64 encoded content
+                    attachmentContent = Buffer.from(attachment.content, 'base64');
+                  } else if (attachment.url) {
+                    // Download from URL
+                    const response = await fetch(attachment.url);
+                    attachmentContent = Buffer.from(await response.arrayBuffer());
+                  } else {
+                    console.error('Attachment has no content or URL:', attachment);
+                    continue;
+                  }
+
+                  const attachmentFile = await uploadFile(
+                    attachmentName,
+                    attachmentContent,
+                    mimeType,
+                    senderFolder.id!
+                  );
+
+                  uploadedFiles.push({
+                    name: attachmentName,
+                    driveFileId: attachmentFile.id,
+                    webViewLink: attachmentFile.webViewLink,
+                    mimeType: mimeType,
+                  });
+
+                  console.log(`Uploaded attachment: ${attachmentName} (${mimeType})`);
+                } catch (attachmentError: any) {
+                  console.error(`Error uploading attachment:`, attachmentError);
+                }
+              }
+            }
+
+            // Also save email body as text file
             const emailContent = `From: ${email.from}
 To: ${inbox.email}
 Subject: ${email.subject}
 Date: ${email.receivedAt.toLocaleString()}
+${uploadedFiles.length > 0 ? `\nAttachments: ${uploadedFiles.map(f => f.name).join(', ')}` : ''}
 
 ${email.body || email.htmlBody || '(No content)'}`;
 
-            const date = email.receivedAt.toISOString().split('T')[0];
-            const safeSubject = email.subject.replace(/[^a-z0-9]/gi, '_').substring(0, 50);
             const fileName = `${date}_${safeSubject}.txt`;
-
             const driveFile = await uploadEmailAsTextFile(
               fileName,
               emailContent,
@@ -136,6 +197,7 @@ ${email.body || email.htmlBody || '(No content)'}`;
               emailId: email.id,
               syncedToDrive: true,
               driveFileId: driveFile.id,
+              attachments: uploadedFiles,
             });
           } catch (driveError: any) {
             console.error('Error auto-syncing to Drive:', driveError);

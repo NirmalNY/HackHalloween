@@ -56,3 +56,8 @@ export async function sendEmail(inboxId: string, to: string, subject: string, te
     text,
   });
 }
+
+export async function getMessage(inboxId: string, messageId: string) {
+  const client = await getAgentMailClient();
+  return await client.inboxes.messages.get(inboxId, messageId);
+}
