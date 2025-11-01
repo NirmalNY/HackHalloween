@@ -20,11 +20,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       const agentmailInbox = await createInbox(parseResult.data.domain || undefined);
+      console.log('AgentMail inbox response:', agentmailInbox);
       
       const inbox = await storage.createInbox({
         email: agentmailInbox.email,
         domain: agentmailInbox.domain || null,
-        agentmailInboxId: agentmailInbox.inbox_id,
+        agentmailInboxId: agentmailInbox.inbox_id || agentmailInbox.id || agentmailInbox.inboxId,
       });
       
       res.json(inbox);
