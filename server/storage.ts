@@ -1,5 +1,8 @@
-import { type Inbox, type InsertInbox, type Email, type InsertEmail } from "@shared/schema";
+import { type Inbox, type InsertInbox, type Email, type InsertEmail, inboxes, emails } from "@shared/schema";
 import { randomUUID } from "crypto";
+import { neon } from "@neondatabase/serverless";
+import { drizzle } from "drizzle-orm/neon-http";
+import { eq } from "drizzle-orm";
 
 export interface IStorage {
   getInbox(id: string): Promise<Inbox | undefined>;
@@ -101,4 +104,78 @@ export class MemStorage implements IStorage {
   }
 }
 
-export const storage = new MemStorage();
+const sql = neon(process.env.DATABASE_URL!);
+const db = drizzle(sql);
+
+export class DbStorage implements IStorage {
+  async getInbox(id: string): Promise<Inbox | undefined> {
+    const result = await db.select().from(inboxes).where(eq(inboxes.id, id));
+    return result[0];
+  }
+
+  async getInboxByAgentmailId(agentmailInboxId: string): Promise<Inbox | undefined> {
+    const result = await db.select().from(inboxes).where(eq(inboxes.agentmailInboxId, agentmailInboxId));
+    return result[0];
+  }
+
+  async getAllInboxes(): Promise<Inbox[]> {
+    return await db.select().from(inboxes);
+  }
+
+  async createInbox(insertInbox: InsertInbox): Promise<Inbox> {
+    const id = randomUUID();
+    const inbox: typeof inboxes.$inferInsert = {
+      ...insertInbox,
+      id,
+    };
+    await db.insert(inboxes).values(inbox);
+    return { ...inbox, createdAt: new Date() } as Inbox;
+  }
+
+  async getEmail(id: string): Promise<Email | undefined> {
+    const result = await db.select().from(emails).where(eq(emails.id, id));
+    return result[0];
+  }
+
+  async getEmailsByInboxId(inboxId: string): Promise<Email[]> {
+    const result = await db.select().from(emails).where(eq(emails.inboxId, inboxId));
+    return result.sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
+  }
+
+  async getEmailByAgentmailMessageId(agentmailMessageId: string): Promise<Email | undefined> {
+    const result = await db.select().from(emails).where(eq(emails.agentmailMessageId, agentmailMessageId));
+    return result[0];
+  }
+
+  async createEmail(insertEmail: InsertEmail): Promise<Email> {
+    const id = randomUUID();
+    const email: typeof emails.$inferInsert = {
+      ...insertEmail,
+      id,
+    };
+    await db.insert(emails).values(email);
+    return { ...email, receivedAt: insertEmail.receivedAt || new Date() } as Email;
+  }
+
+  async updateEmailDriveSync(id: string, driveFileId: string, webViewLink: string): Promise<Email | undefined> {
+    const email = await this.getEmail(id);
+    if (!email) return undefined;
+
+    const currentMetadata = (email.metadata as any) || {};
+    await db.update(emails)
+      .set({
+        syncedToDrive: new Date(),
+        driveFileId,
+        metadata: {
+          ...currentMetadata,
+          driveFileId,
+          webViewLink,
+        },
+      })
+      .where(eq(emails.id, id));
+    
+    return await this.getEmail(id);
+  }
+}
+
+export const storage = new DbStorage();

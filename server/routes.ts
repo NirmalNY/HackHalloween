@@ -68,7 +68,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: 'Inbox not found' });
       }
 
-      const messages = await listMessages(inbox.agentmailInboxId);
+      const messagesResponse = await listMessages(inbox.agentmailInboxId);
+      console.log('Messages response:', messagesResponse);
+      
+      // Handle both array and object with items property
+      const messages = Array.isArray(messagesResponse) ? messagesResponse : (messagesResponse?.items || []);
       
       const newEmails = [];
       const syncResults = [];
