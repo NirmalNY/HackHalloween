@@ -216,8 +216,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           console.log('Email created successfully:', email.id);
           newEmails.push(email);
           
-          // Send auto-reply if enabled
-          if (inbox.autoReplyEnabled) {
+          // Send auto-reply if enabled and email is not from ourselves
+          if (inbox.autoReplyEnabled && email.from !== inbox.email) {
             try {
               const emailBody = email.body || email.htmlBody || '';
               
