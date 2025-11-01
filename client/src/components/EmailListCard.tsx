@@ -1,0 +1,136 @@
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Mail, RefreshCw, CloudUpload, CheckCircle2 } from "lucide-react";
+import { type Email } from "@shared/schema";
+
+interface EmailListCardProps {
+  emails: Email[];
+  onSync: () => void;
+  onSyncToDrive: (emailId: string) => void;
+  onSyncAllToDrive: () => void;
+  isSyncing: boolean;
+  isSyncingToDrive: boolean;
+  selectedEmailId?: string;
+  onSelectEmail: (email: Email) => void;
+}
+
+export default function EmailListCard({ 
+  emails, 
+  onSync, 
+  onSyncToDrive,
+  onSyncAllToDrive,
+  isSyncing,
+  isSyncingToDrive,
+  selectedEmailId,
+  onSelectEmail 
+}: EmailListCardProps) {
+  const unsyncedCount = emails.filter(e => !e.syncedToDrive).length;
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            <Mail className="w-5 h-5 text-primary" />
+            <CardTitle className="text-lg font-medium">Received Emails</CardTitle>
+          </div>
+          <div className="flex items-center gap-2">
+            {unsyncedCount > 0 && (
+              <Button
+                variant="default"
+                size="sm"
+                onClick={onSyncAllToDrive}
+                disabled={isSyncingToDrive}
+                data-testid="button-sync-all-to-drive"
+              >
+                <CloudUpload className="w-4 h-4 mr-2" />
+                Sync All to Drive ({unsyncedCount})
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onSync}
+              disabled={isSyncing}
+              data-testid="button-sync-emails"
+            >
+              <RefreshCw className={`w-4 h-4 mr-2 ${isSyncing ? 'animate-spin' : ''}`} />
+              Refresh
+            </Button>
+          </div>
+        </div>
+        <CardDescription>
+          {emails.length === 0 
+            ? "No emails received yet. Send an email to your inbox to see it here."
+            : `${emails.length} email${emails.length !== 1 ? 's' : ''} received`
+          }
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {emails.length === 0 ? (
+          <div className="text-center py-8 text-muted-foreground">
+            <Mail className="w-12 h-12 mx-auto mb-3 opacity-50" />
+            <p>Your inbox is empty</p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {emails.map((email) => (
+              <div
+                key={email.id}
+                className={`p-4 rounded-md border hover-elevate cursor-pointer ${
+                  selectedEmailId === email.id ? 'bg-accent border-accent-border' : 'bg-background'
+                }`}
+                onClick={() => onSelectEmail(email)}
+                data-testid={`email-item-${email.id}`}
+              >
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-sm font-medium text-foreground truncate">
+                        {email.from}
+                      </span>
+                      {email.syncedToDrive && (
+                        <Badge variant="secondary" className="text-xs flex-shrink-0">
+                          <CheckCircle2 className="w-3 h-3 mr-1" />
+                          Synced
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-sm font-medium text-foreground truncate">
+                      {email.subject}
+                    </p>
+                  </div>
+                  <span className="text-xs text-muted-foreground flex-shrink-0">
+                    {new Date(email.receivedAt).toLocaleDateString()}
+                  </span>
+                </div>
+                {email.body && (
+                  <p className="text-sm text-muted-foreground line-clamp-2">
+                    {email.body}
+                  </p>
+                )}
+                {!email.syncedToDrive && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSyncToDrive(email.id);
+                    }}
+                    disabled={isSyncingToDrive}
+                    className="mt-2"
+                    data-testid={`button-sync-to-drive-${email.id}`}
+                  >
+                    <CloudUpload className="w-3 h-3 mr-2" />
+                    Sync to Drive
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
