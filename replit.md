@@ -99,11 +99,10 @@ Preferred communication style: Simple, everyday language.
 - Migration files stored in `./migrations/` directory
 
 **Current Implementation**
-- In-memory Map-based storage (MemStorage) for rapid development and reliability
+- PostgreSQL database storage (DbStorage) via Neon serverless driver
 - UUID generation for record IDs
-- Data does not persist between application restarts
-- PostgreSQL (DbStorage) available but currently disabled to avoid connection pool issues
-- Future-ready for PostgreSQL via Neon serverless driver (already configured)
+- Data persists between application restarts
+- In-memory storage (MemStorage) available as fallback if database issues occur
 
 ### Authentication and Authorization
 
