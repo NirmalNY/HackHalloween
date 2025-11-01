@@ -6,6 +6,12 @@ import { getOrCreateFolder, uploadEmailAsTextFile, uploadFile, getEmailsFromDriv
 import { insertInboxSchema, insertEmailSchema } from "@shared/schema";
 import { generateAutoReply, detectDocumentRequest, generateDocumentReply, analyzeEmailIntent, answerQuestionFromDocuments, suggestEmailFolder } from "./lib/ai-reply";
 
+// Helper function to extract email address from "Name <email@domain.com>" format
+function extractEmailAddress(emailString: string): string {
+  const match = emailString.match(/<([^>]+)>/);
+  return match ? match[1] : emailString;
+}
+
 // Helper function for intelligent email filing
 async function intelligentlyFileEmail(
   email: { from: string; subject: string; body: string },
@@ -31,7 +37,8 @@ async function intelligentlyFileEmail(
     
     // If clarification is needed, send auto-reply and use General folder
     // BUT: Don't send clarification to ourselves to avoid infinite loops
-    if (suggestion.needsClarification && suggestion.clarificationQuestion && email.from !== inbox.email) {
+    const senderEmail = extractEmailAddress(email.from);
+    if (suggestion.needsClarification && suggestion.clarificationQuestion && senderEmail !== inbox.email) {
       try {
         await replyToEmail(
           inbox.agentmailInboxId, 
@@ -239,7 +246,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           newEmails.push(email);
           
           // Send auto-reply if enabled and email is not from ourselves
-          if (inbox.autoReplyEnabled && email.from !== inbox.email) {
+          const senderEmailAddress = extractEmailAddress(email.from);
+          if (inbox.autoReplyEnabled && senderEmailAddress !== inbox.email) {
             try {
               const emailBody = email.body || email.htmlBody || '';
               
