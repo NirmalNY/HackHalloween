@@ -45,7 +45,7 @@ export async function createInbox(domain?: string) {
 
 export async function listMessages(inboxId: string) {
   const client = await getAgentMailClient();
-  return await client.inboxes.messages.list({ inboxId });
+  return await client.inboxes.messages.list(inboxId);
 }
 
 export async function sendEmail(inboxId: string, to: string, subject: string, text: string) {
