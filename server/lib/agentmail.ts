@@ -84,3 +84,10 @@ export async function getAttachment(inboxId: string, messageId: string, attachme
   const arrayBuffer = await response.arrayBuffer();
   return Buffer.from(arrayBuffer);
 }
+
+export async function replyToEmail(inboxId: string, messageId: string, text: string) {
+  const client = await getAgentMailClient();
+  return await client.inboxes.messages.reply(inboxId, messageId, {
+    text,
+  });
+}

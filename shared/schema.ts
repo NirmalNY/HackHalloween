@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, jsonb, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -8,6 +8,7 @@ export const inboxes = pgTable("inboxes", {
   email: text("email").notNull(),
   domain: text("domain"),
   agentmailInboxId: text("agentmail_inbox_id").notNull(),
+  autoReplyEnabled: boolean("auto_reply_enabled").notNull().default(false),
   createdAt: timestamp("created_at").notNull().default(sql`now()`),
 });
 

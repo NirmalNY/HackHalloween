@@ -1,9 +1,10 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { createInbox, listMessages, sendEmail, getMessage, getAttachment } from "./lib/agentmail";
+import { createInbox, listMessages, sendEmail, getMessage, getAttachment, replyToEmail } from "./lib/agentmail";
 import { getOrCreateFolder, uploadEmailAsTextFile, uploadFile, getEmailsFromDrive } from "./lib/google-drive";
 import { insertInboxSchema, insertEmailSchema } from "@shared/schema";
+import { generateAutoReply } from "./lib/ai-reply";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Initialize or get the single inbox
@@ -58,6 +59,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Toggle auto-reply for an inbox
+  app.patch("/api/inboxes/:id/auto-reply", async (req, res) => {
+    try {
+      const inbox = await storage.getInbox(req.params.id);
+      if (!inbox) {
+        return res.status(404).json({ error: 'Inbox not found' });
+      }
+
+      const { enabled } = req.body;
+      if (typeof enabled !== 'boolean') {
+        return res.status(400).json({ error: 'enabled must be a boolean' });
+      }
+
+      const updated = await storage.updateInboxAutoReply(req.params.id, enabled);
+      res.json(updated);
+    } catch (error: any) {
+      console.error('Error updating auto-reply:', error);
+      res.status(500).json({ error: error.message || 'Failed to update auto-reply setting' });
+    }
+  });
+
   // Fetch messages from AgentMail and sync to storage and Google Drive
   app.post("/api/inboxes/:id/sync", async (req, res) => {
     try {
@@ -107,6 +129,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
           
           console.log('Email created successfully:', email.id);
           newEmails.push(email);
+          
+          // Send auto-reply if enabled
+          if (inbox.autoReplyEnabled) {
+            try {
+              const replyText = await generateAutoReply({
+                from: email.from,
+                subject: email.subject,
+                body: email.body || email.htmlBody || '',
+              });
+              
+              await replyToEmail(inbox.agentmailInboxId, messageId, replyText);
+              console.log(`Auto-reply sent to ${email.from}`);
+            } catch (replyError: any) {
+              console.error('Error sending auto-reply:', replyError);
+            }
+          }
           
           // Automatically sync to Google Drive
           try {

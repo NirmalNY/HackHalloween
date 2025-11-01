@@ -2,11 +2,31 @@
 
 ## Overview
 
-This is a full-stack web application that provides a dashboard interface for managing email inboxes and messages using the AgentMail SDK. The application allows users to create temporary email inboxes, send and receive test emails, and optionally sync received emails to Google Drive for storage. It serves as a developer-focused productivity tool for testing and managing email workflows.
+This is a full-stack web application that provides a dashboard interface for managing email inboxes and messages using the AgentMail SDK. The application allows users to create temporary email inboxes, send and receive test emails, automatically organize emails into Google Drive folders, and leverage AI-powered auto-reply functionality. It serves as a developer-focused productivity tool for testing and managing email workflows with intelligent automation.
 
 ## User Preferences
 
 Preferred communication style: Simple, everyday language.
+
+## Key Features
+
+### Email Management
+- **Inbox Creation**: Automatically creates AgentMail inbox on first load
+- **Send & Receive**: Send test emails and receive messages from any sender
+- **Email Threading**: Groups emails by conversation thread with expandable/collapsible UI
+- **Dual Data Sources**: Toggle between PostgreSQL database and Google Drive as data source
+
+### Google Drive Integration
+- **Automatic Sync**: Emails automatically sync to Google Drive upon receipt
+- **Hierarchical Organization**: Files organized by inbox → sender → files
+- **Attachment Support**: Handles PDF, PNG, and other file types with inline preview
+- **Unified Experience**: Attachments visible in both Database and Drive modes
+
+### AI-Powered Auto-Reply
+- **Smart Responses**: AI generates personalized confirmation emails based on message content
+- **Toggle On/Off**: Easy switch to enable/disable auto-reply per inbox
+- **OpenAI Integration**: Uses GPT-4o-mini via Replit AI Integrations (no API key needed)
+- **Automatic Processing**: Replies sent immediately when new emails arrive
 
 ## System Architecture
 
@@ -68,8 +88,8 @@ Preferred communication style: Simple, everyday language.
 **Database Schema**
 - Drizzle ORM configured for PostgreSQL with schema-first approach
 - Two main tables:
-  - `inboxes`: Stores created email inbox information (id, email, domain, agentmail_inbox_id, created_at)
-  - `emails`: Stores received emails with metadata (id, inbox_id, agentmail_message_id, from, subject, body, html_body, received_at, synced_to_drive, drive_file_id, metadata)
+  - `inboxes`: Stores created email inbox information (id, email, domain, agentmail_inbox_id, auto_reply_enabled, created_at)
+  - `emails`: Stores received emails with metadata (id, inbox_id, agentmail_message_id, thread_id, from, subject, body, html_body, received_at, synced_to_drive, drive_file_id, attachments, metadata)
 - Zod schema validation using `drizzle-zod` for runtime type checking
 - Migration files stored in `./migrations/` directory
 
@@ -90,15 +110,22 @@ Preferred communication style: Simple, everyday language.
 ### External Dependencies
 
 **Third-Party APIs**
-- **AgentMail API**: Core email service for creating temporary inboxes, sending emails, and receiving messages
+- **AgentMail API**: Core email service for creating temporary inboxes, sending emails, receiving messages, and auto-replying
   - SDK: `agentmail` npm package (v0.1.4)
   - Authentication: API key via Replit connectors
-  - Key operations: `createInbox()`, `sendEmail()`, `listMessages()`
+  - Key operations: `createInbox()`, `sendEmail()`, `listMessages()`, `replyToEmail()`
 
-- **Google Drive API**: Optional integration for syncing received emails as text files
+- **Google Drive API**: Automatic email organization and storage with hierarchical folder structure
   - SDK: `googleapis` npm package
   - Authentication: OAuth 2.0 via Replit connectors with automatic token refresh
   - Operations: Folder creation/retrieval, file upload with metadata
+  - Folder structure: `AgentMail Emails / {inbox email} / {sender email} / files`
+  - Supports: Email bodies (.txt files) and attachments (PDF, PNG, etc.)
+
+- **OpenAI API**: AI-powered email auto-reply generation via Replit AI Integrations
+  - Model: GPT-4o-mini for cost-effective, fast responses
+  - Authentication: Managed through Replit AI Integrations (no API key needed)
+  - Operations: Generate personalized confirmation emails based on incoming message content
 
 **Database**
 - **Neon Serverless PostgreSQL**: Configured but not currently active (in-memory storage used instead)

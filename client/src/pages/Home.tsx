@@ -10,7 +10,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { type Inbox, type Email, type DriveEmail } from "@shared/schema";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { Cloud } from "lucide-react";
+import { Cloud, Sparkles } from "lucide-react";
 
 export default function Home() {
   const { toast } = useToast();
@@ -175,6 +175,30 @@ export default function Home() {
     },
   });
 
+  // Toggle auto-reply mutation
+  const toggleAutoReplyMutation = useMutation({
+    mutationFn: async ({ inboxId, enabled }: { inboxId: string; enabled: boolean }) => {
+      const res = await apiRequest('PATCH', `/api/inboxes/${inboxId}/auto-reply`, { enabled });
+      return res.json();
+    },
+    onSuccess: (data: Inbox) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/inboxes'] });
+      toast({
+        title: data.autoReplyEnabled ? "AI Auto-reply enabled!" : "AI Auto-reply disabled",
+        description: data.autoReplyEnabled 
+          ? "AI will send personalized confirmation emails when you receive new messages." 
+          : "AI auto-reply has been turned off.",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Failed to update auto-reply",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleCreateInbox = () => {
     createInboxMutation.mutate();
   };
@@ -208,6 +232,12 @@ export default function Home() {
     }
   };
 
+  const handleToggleAutoReply = (enabled: boolean) => {
+    if (activeInbox) {
+      toggleAutoReplyMutation.mutate({ inboxId: activeInbox.id, enabled });
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background">
       <Header />
@@ -237,22 +267,43 @@ export default function Home() {
               />
             </div>
 
-            <div className="flex items-center gap-3 p-4 bg-card rounded-md border">
-              <Cloud className="h-5 w-5 text-muted-foreground" />
-              <div className="flex-1">
-                <Label htmlFor="drive-source" className="text-sm font-medium">
-                  Use Google Drive as data source
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  Fetch emails from Google Drive instead of memory storage
-                </p>
+            <div className="space-y-4">
+              <div className="flex items-center gap-3 p-4 bg-card rounded-md border">
+                <Cloud className="h-5 w-5 text-muted-foreground" />
+                <div className="flex-1">
+                  <Label htmlFor="drive-source" className="text-sm font-medium">
+                    Use Google Drive as data source
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    Fetch emails from Google Drive instead of memory storage
+                  </p>
+                </div>
+                <Switch
+                  id="drive-source"
+                  checked={useDriveAsSource}
+                  onCheckedChange={setUseDriveAsSource}
+                  data-testid="switch-drive-source"
+                />
               </div>
-              <Switch
-                id="drive-source"
-                checked={useDriveAsSource}
-                onCheckedChange={setUseDriveAsSource}
-                data-testid="switch-drive-source"
-              />
+
+              <div className="flex items-center gap-3 p-4 bg-card rounded-md border">
+                <Sparkles className="h-5 w-5 text-muted-foreground" />
+                <div className="flex-1">
+                  <Label htmlFor="auto-reply" className="text-sm font-medium">
+                    AI Auto-reply
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    Automatically send personalized confirmation emails when you receive messages
+                  </p>
+                </div>
+                <Switch
+                  id="auto-reply"
+                  checked={activeInbox?.autoReplyEnabled ?? false}
+                  onCheckedChange={handleToggleAutoReply}
+                  disabled={toggleAutoReplyMutation.isPending}
+                  data-testid="switch-auto-reply"
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
