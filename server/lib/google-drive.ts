@@ -47,6 +47,48 @@ export async function getUncachableGoogleDriveClient() {
   return google.drive({ version: 'v3', auth: oauth2Client });
 }
 
+export async function searchDriveFiles(query: string, maxResults: number = 10) {
+  const drive = await getUncachableGoogleDriveClient();
+  
+  // Escape single quotes to prevent query injection
+  const escapedQuery = query.replace(/'/g, "\\'");
+  
+  // Search in both file name and full text content
+  const searchQuery = `(name contains '${escapedQuery}' or fullText contains '${escapedQuery}') and trashed=false`;
+  
+  const response = await drive.files.list({
+    q: searchQuery,
+    fields: 'files(id, name, mimeType, webViewLink, createdTime, modifiedTime, size)',
+    spaces: 'drive',
+    pageSize: maxResults,
+    orderBy: 'modifiedTime desc',
+  });
+  
+  return response.data.files || [];
+}
+
+export async function downloadFile(fileId: string) {
+  const drive = await getUncachableGoogleDriveClient();
+  
+  const response = await drive.files.get(
+    { fileId, alt: 'media' },
+    { responseType: 'arraybuffer' }
+  );
+  
+  return Buffer.from(response.data as ArrayBuffer);
+}
+
+export async function getFileMetadata(fileId: string) {
+  const drive = await getUncachableGoogleDriveClient();
+  
+  const response = await drive.files.get({
+    fileId,
+    fields: 'id, name, mimeType, webViewLink, createdTime, modifiedTime, size',
+  });
+  
+  return response.data;
+}
+
 export async function createFolder(name: string, parentId?: string) {
   const drive = await getUncachableGoogleDriveClient();
   
@@ -185,17 +227,6 @@ export async function getFileContent(fileId: string) {
   return response.data as string;
 }
 
-export async function getFileMetadata(fileId: string) {
-  const drive = await getUncachableGoogleDriveClient();
-  
-  const response = await drive.files.get({
-    fileId,
-    fields: 'id, name, mimeType, webViewLink, createdTime, modifiedTime, parents',
-  });
-  
-  return response.data;
-}
-
 export async function listFoldersInFolder(parentId?: string) {
   const drive = await getUncachableGoogleDriveClient();
   
@@ -232,7 +263,7 @@ export async function getEmailsFromDrive(inboxEmail?: string) {
     createdTime: string;
   }> = [];
 
-  let inboxFolders = [];
+  let inboxFolders: Array<{ id?: string | null; name?: string | null }> = [];
   if (inboxEmail) {
     const inboxFolder = await findFolderByName(inboxEmail, rootFolder.id!);
     if (inboxFolder) {

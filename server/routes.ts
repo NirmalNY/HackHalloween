@@ -2,9 +2,9 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { createInbox, listMessages, sendEmail, getMessage, getAttachment, replyToEmail } from "./lib/agentmail";
-import { getOrCreateFolder, uploadEmailAsTextFile, uploadFile, getEmailsFromDrive } from "./lib/google-drive";
+import { getOrCreateFolder, uploadEmailAsTextFile, uploadFile, getEmailsFromDrive, searchDriveFiles, downloadFile, getFileMetadata } from "./lib/google-drive";
 import { insertInboxSchema, insertEmailSchema } from "@shared/schema";
-import { generateAutoReply } from "./lib/ai-reply";
+import { generateAutoReply, detectDocumentRequest, generateDocumentReply } from "./lib/ai-reply";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Initialize or get the single inbox
@@ -133,14 +133,64 @@ export async function registerRoutes(app: Express): Promise<Server> {
           // Send auto-reply if enabled
           if (inbox.autoReplyEnabled) {
             try {
-              const replyText = await generateAutoReply({
+              const emailBody = email.body || email.htmlBody || '';
+              
+              // Detect if this is a document retrieval request
+              const docRequest = await detectDocumentRequest({
                 from: email.from,
                 subject: email.subject,
-                body: email.body || email.htmlBody || '',
+                body: emailBody,
               });
               
-              await replyToEmail(inbox.agentmailInboxId, messageId, replyText);
-              console.log(`Auto-reply sent to ${email.from}`);
+              if (docRequest.isDocumentRequest && docRequest.searchQuery) {
+                console.log(`Document request detected: "${docRequest.searchQuery}"`);
+                
+                // Search Google Drive for matching documents
+                const searchResults = await searchDriveFiles(docRequest.searchQuery, 5);
+                console.log(`Found ${searchResults.length} documents in Google Drive`);
+                
+                // Download documents and prepare attachments
+                const attachments: Array<{ filename: string; content: Buffer; contentType: string }> = [];
+                const successfulFiles: Array<{ name: string; webViewLink?: string }> = [];
+                
+                for (const file of searchResults) {
+                  try {
+                    const fileContent = await downloadFile(file.id!);
+                    attachments.push({
+                      filename: file.name || 'document',
+                      content: fileContent,
+                      contentType: file.mimeType || 'application/octet-stream',
+                    });
+                    successfulFiles.push({
+                      name: file.name || 'Unnamed',
+                      webViewLink: file.webViewLink
+                    });
+                    console.log(`Downloaded: ${file.name}`);
+                  } catch (downloadError: any) {
+                    console.error(`Error downloading ${file.name}:`, downloadError);
+                  }
+                }
+                
+                // Generate reply with only successfully downloaded documents
+                const replyText = await generateDocumentReply(
+                  successfulFiles,
+                  docRequest.searchQuery
+                );
+                
+                // Send reply with attachments
+                await replyToEmail(inbox.agentmailInboxId, messageId, replyText, attachments.length > 0 ? attachments : undefined);
+                console.log(`Document reply sent to ${email.from} with ${attachments.length} attachment(s)`);
+              } else {
+                // Standard auto-reply
+                const replyText = await generateAutoReply({
+                  from: email.from,
+                  subject: email.subject,
+                  body: emailBody,
+                });
+                
+                await replyToEmail(inbox.agentmailInboxId, messageId, replyText);
+                console.log(`Auto-reply sent to ${email.from}`);
+              }
             } catch (replyError: any) {
               console.error('Error sending auto-reply:', replyError);
             }

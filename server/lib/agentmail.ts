@@ -85,9 +85,18 @@ export async function getAttachment(inboxId: string, messageId: string, attachme
   return Buffer.from(arrayBuffer);
 }
 
-export async function replyToEmail(inboxId: string, messageId: string, text: string) {
+export async function replyToEmail(inboxId: string, messageId: string, text: string, attachments?: Array<{ filename: string; content: Buffer; contentType: string }>) {
   const client = await getAgentMailClient();
-  return await client.inboxes.messages.reply(inboxId, messageId, {
-    text,
-  });
+  
+  const replyData: any = { text };
+  
+  if (attachments && attachments.length > 0) {
+    replyData.attachments = attachments.map(att => ({
+      filename: att.filename,
+      content: att.content.toString('base64'),
+      contentType: att.contentType,
+    }));
+  }
+  
+  return await client.inboxes.messages.reply(inboxId, messageId, replyData);
 }

@@ -22,11 +22,14 @@ Preferred communication style: Simple, everyday language.
 - **Attachment Support**: Handles PDF, PNG, and other file types with inline preview
 - **Unified Experience**: Attachments visible in both Database and Drive modes
 
-### AI-Powered Auto-Reply
+### AI-Powered Auto-Reply & Document Retrieval
 - **Smart Responses**: AI generates personalized confirmation emails based on message content
+- **Document Request Detection**: AI automatically detects when emails are requesting documents/files
+- **Intelligent Search**: Searches Google Drive by company name, subject line, or content keywords
+- **Automatic Attachments**: Downloads and attaches matching documents to email replies
 - **Toggle On/Off**: Easy switch to enable/disable auto-reply per inbox
 - **OpenAI Integration**: Uses GPT-4o-mini via Replit AI Integrations (no API key needed)
-- **Automatic Processing**: Replies sent immediately when new emails arrive
+- **Automatic Processing**: Replies with documents sent immediately when requests arrive
 
 ## System Architecture
 
@@ -122,10 +125,14 @@ Preferred communication style: Simple, everyday language.
   - Folder structure: `AgentMail Emails / {inbox email} / {sender email} / files`
   - Supports: Email bodies (.txt files) and attachments (PDF, PNG, etc.)
 
-- **OpenAI API**: AI-powered email auto-reply generation via Replit AI Integrations
+- **OpenAI API**: AI-powered email auto-reply and document retrieval via Replit AI Integrations
   - Model: GPT-4o-mini for cost-effective, fast responses
   - Authentication: Managed through Replit AI Integrations (no API key needed)
-  - Operations: Generate personalized confirmation emails based on incoming message content
+  - Operations:
+    - Generate personalized confirmation emails based on incoming message content
+    - Detect document retrieval requests in email content
+    - Parse search queries for company names, subjects, and keywords
+    - Generate contextual replies with document lists
 
 **Database**
 - **Neon Serverless PostgreSQL**: Configured but not currently active (in-memory storage used instead)
