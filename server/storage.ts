@@ -1,37 +1,97 @@
-import { type User, type InsertUser } from "@shared/schema";
+import { type Inbox, type InsertInbox, type Email, type InsertEmail } from "@shared/schema";
 import { randomUUID } from "crypto";
 
-// modify the interface with any CRUD methods
-// you might need
-
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  getInbox(id: string): Promise<Inbox | undefined>;
+  getInboxByAgentmailId(agentmailInboxId: string): Promise<Inbox | undefined>;
+  getAllInboxes(): Promise<Inbox[]>;
+  createInbox(inbox: InsertInbox): Promise<Inbox>;
+  
+  getEmail(id: string): Promise<Email | undefined>;
+  getEmailsByInboxId(inboxId: string): Promise<Email[]>;
+  getEmailByAgentmailMessageId(agentmailMessageId: string): Promise<Email | undefined>;
+  createEmail(email: InsertEmail): Promise<Email>;
+  updateEmailDriveSync(id: string, driveFileId: string): Promise<Email | undefined>;
 }
 
 export class MemStorage implements IStorage {
-  private users: Map<string, User>;
+  private inboxes: Map<string, Inbox>;
+  private emails: Map<string, Email>;
 
   constructor() {
-    this.users = new Map();
+    this.inboxes = new Map();
+    this.emails = new Map();
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  async getInbox(id: string): Promise<Inbox | undefined> {
+    return this.inboxes.get(id);
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
+  async getInboxByAgentmailId(agentmailInboxId: string): Promise<Inbox | undefined> {
+    return Array.from(this.inboxes.values()).find(
+      (inbox) => inbox.agentmailInboxId === agentmailInboxId,
     );
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
+  async getAllInboxes(): Promise<Inbox[]> {
+    return Array.from(this.inboxes.values());
+  }
+
+  async createInbox(insertInbox: InsertInbox): Promise<Inbox> {
     const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+    const inbox: Inbox = { 
+      ...insertInbox,
+      domain: insertInbox.domain || null,
+      id,
+      createdAt: new Date(),
+    };
+    this.inboxes.set(id, inbox);
+    return inbox;
+  }
+
+  async getEmail(id: string): Promise<Email | undefined> {
+    return this.emails.get(id);
+  }
+
+  async getEmailsByInboxId(inboxId: string): Promise<Email[]> {
+    return Array.from(this.emails.values())
+      .filter((email) => email.inboxId === inboxId)
+      .sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
+  }
+
+  async getEmailByAgentmailMessageId(agentmailMessageId: string): Promise<Email | undefined> {
+    return Array.from(this.emails.values()).find(
+      (email) => email.agentmailMessageId === agentmailMessageId,
+    );
+  }
+
+  async createEmail(insertEmail: InsertEmail): Promise<Email> {
+    const id = randomUUID();
+    const email: Email = { 
+      ...insertEmail,
+      body: insertEmail.body || null,
+      htmlBody: insertEmail.htmlBody || null,
+      id,
+      receivedAt: insertEmail.receivedAt || new Date(),
+      syncedToDrive: insertEmail.syncedToDrive || null,
+      driveFileId: insertEmail.driveFileId || null,
+      metadata: insertEmail.metadata || null,
+    };
+    this.emails.set(id, email);
+    return email;
+  }
+
+  async updateEmailDriveSync(id: string, driveFileId: string): Promise<Email | undefined> {
+    const email = this.emails.get(id);
+    if (!email) return undefined;
+
+    const updated: Email = {
+      ...email,
+      syncedToDrive: new Date(),
+      driveFileId,
+    };
+    this.emails.set(id, updated);
+    return updated;
   }
 }
 

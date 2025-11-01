@@ -1,18 +1,41 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+export const inboxes = pgTable("inboxes", {
+  id: varchar("id").primaryKey(),
+  email: text("email").notNull(),
+  domain: text("domain"),
+  agentmailInboxId: text("agentmail_inbox_id").notNull(),
+  createdAt: timestamp("created_at").notNull().default(sql`now()`),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export const emails = pgTable("emails", {
+  id: varchar("id").primaryKey(),
+  inboxId: varchar("inbox_id").notNull().references(() => inboxes.id),
+  agentmailMessageId: text("agentmail_message_id").notNull(),
+  from: text("from").notNull(),
+  subject: text("subject").notNull(),
+  body: text("body"),
+  htmlBody: text("html_body"),
+  receivedAt: timestamp("received_at").notNull(),
+  syncedToDrive: timestamp("synced_to_drive"),
+  driveFileId: text("drive_file_id"),
+  metadata: jsonb("metadata"),
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = typeof users.$inferSelect;
+export const insertInboxSchema = createInsertSchema(inboxes).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertEmailSchema = createInsertSchema(emails).omit({
+  id: true,
+});
+
+export type InsertInbox = z.infer<typeof insertInboxSchema>;
+export type Inbox = typeof inboxes.$inferSelect;
+
+export type InsertEmail = z.infer<typeof insertEmailSchema>;
+export type Email = typeof emails.$inferSelect;
