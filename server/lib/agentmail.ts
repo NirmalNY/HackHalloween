@@ -1,8 +1,8 @@
 import { AgentMail } from 'agentmail';
 
-let agentmailClient: any = null;
+let connectionSettings: any;
 
-async function getAccessToken() {
+async function getCredentials() {
   const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
   const xReplitToken = process.env.REPL_IDENTITY 
     ? 'repl ' + process.env.REPL_IDENTITY 
@@ -11,10 +11,10 @@ async function getAccessToken() {
     : null;
 
   if (!xReplitToken) {
-    throw new Error('Authentication not available');
+    throw new Error('X_REPLIT_TOKEN not found for repl/depl');
   }
 
-  const connectionSettings = await fetch(
+  connectionSettings = await fetch(
     'https://' + hostname + '/api/v2/connection?include_secrets=true&connector_names=agentmail',
     {
       headers: {
@@ -24,21 +24,18 @@ async function getAccessToken() {
     }
   ).then(res => res.json()).then(data => data.items?.[0]);
 
-  const apiKey = connectionSettings?.settings?.api_key;
-
-  if (!connectionSettings || !apiKey) {
+  if (!connectionSettings || !connectionSettings.settings.api_key) {
     throw new Error('AgentMail not connected');
   }
-  
-  return apiKey;
+  return { apiKey: connectionSettings.settings.api_key };
 }
 
 export async function getAgentMailClient() {
-  if (!agentmailClient) {
-    const apiKey = await getAccessToken();
-    agentmailClient = AgentMail({ apiKey });
-  }
-  return agentmailClient;
+  const { apiKey } = await getCredentials();
+  return new AgentMail({
+    baseUrl: "https://api.agentmail.to",
+    apiKey: apiKey
+  });
 }
 
 export async function createInbox(domain?: string) {
