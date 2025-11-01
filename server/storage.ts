@@ -13,6 +13,7 @@ export interface IStorage {
   
   getEmail(id: string): Promise<Email | undefined>;
   getEmailsByInboxId(inboxId: string): Promise<Email[]>;
+  getEmailsByThreadId(threadId: string): Promise<Email[]>;
   getEmailByAgentmailMessageId(agentmailMessageId: string): Promise<Email | undefined>;
   createEmail(email: InsertEmail): Promise<Email>;
   updateEmail(id: string, updates: Partial<Email>): Promise<Email | undefined>;
@@ -76,6 +77,12 @@ export class MemStorage implements IStorage {
     return Array.from(this.emails.values())
       .filter((email) => email.inboxId === inboxId)
       .sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
+  }
+
+  async getEmailsByThreadId(threadId: string): Promise<Email[]> {
+    return Array.from(this.emails.values())
+      .filter((email) => email.threadId === threadId)
+      .sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime());
   }
 
   async getEmailByAgentmailMessageId(agentmailMessageId: string): Promise<Email | undefined> {
@@ -194,6 +201,11 @@ export class DbStorage implements IStorage {
   async getEmailsByInboxId(inboxId: string): Promise<Email[]> {
     const result = await db.select().from(emails).where(eq(emails.inboxId, inboxId));
     return result.sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
+  }
+
+  async getEmailsByThreadId(threadId: string): Promise<Email[]> {
+    const result = await db.select().from(emails).where(eq(emails.threadId, threadId));
+    return result.sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime());
   }
 
   async getEmailByAgentmailMessageId(agentmailMessageId: string): Promise<Email | undefined> {

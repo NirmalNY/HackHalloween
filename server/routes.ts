@@ -485,6 +485,22 @@ ${email.body || email.htmlBody || '(No content)'}`;
     }
   });
 
+  // Get all emails in a thread
+  app.get("/api/emails/thread/:threadId", async (req, res) => {
+    try {
+      const { threadId } = req.params;
+      if (!threadId) {
+        return res.status(400).json({ error: 'Thread ID is required' });
+      }
+
+      const emails = await storage.getEmailsByThreadId(threadId);
+      res.json(emails);
+    } catch (error: any) {
+      console.error('Error fetching thread emails:', error);
+      res.status(500).json({ error: error.message || 'Failed to fetch thread emails' });
+    }
+  });
+
   // Send an email
   app.post("/api/inboxes/:id/send", async (req, res) => {
     try {
