@@ -1,4 +1,4 @@
-import { AgentMail } from 'agentmail';
+import { AgentMailClient } from 'agentmail';
 
 let connectionSettings: any;
 
@@ -32,7 +32,7 @@ async function getCredentials() {
 
 export async function getAgentMailClient() {
   const { apiKey } = await getCredentials();
-  return new AgentMail({
+  return new AgentMailClient({
     baseUrl: "https://api.agentmail.to",
     apiKey: apiKey
   });
