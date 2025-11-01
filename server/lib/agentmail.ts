@@ -61,3 +61,8 @@ export async function getMessage(inboxId: string, messageId: string) {
   const client = await getAgentMailClient();
   return await client.inboxes.messages.get(inboxId, messageId);
 }
+
+export async function getAttachment(inboxId: string, messageId: string, attachmentId: string) {
+  const client = await getAgentMailClient();
+  return await client.inboxes.messages.attachments.get(inboxId, messageId, attachmentId);
+}

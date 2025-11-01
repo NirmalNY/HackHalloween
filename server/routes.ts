@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { createInbox, listMessages, sendEmail, getMessage } from "./lib/agentmail";
+import { createInbox, listMessages, sendEmail, getMessage, getAttachment } from "./lib/agentmail";
 import { getOrCreateFolder, uploadEmailAsTextFile, uploadFile, getEmailsFromDrive } from "./lib/google-drive";
 import { insertInboxSchema, insertEmailSchema } from "@shared/schema";
 
@@ -140,9 +140,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   const attachmentName = attachment.filename || attachment.name || 'attachment';
                   const mimeType = attachment.contentType || attachment.mimeType || 'application/octet-stream';
                   
-                  // Get attachment content (could be base64 or URL)
+                  // Get attachment content using AgentMail API
                   let attachmentContent: Buffer;
-                  if (attachment.content) {
+                  
+                  if (attachment.attachmentId) {
+                    // Download from AgentMail using attachment ID
+                    console.log(`Downloading attachment ${attachmentName} with ID ${attachment.attachmentId}`);
+                    const attachmentData: any = await getAttachment(
+                      inbox.agentmailInboxId, 
+                      messageId, 
+                      attachment.attachmentId
+                    );
+                    
+                    // The response might have content as base64 or raw data
+                    if (attachmentData.content) {
+                      attachmentContent = Buffer.from(attachmentData.content, 'base64');
+                    } else if (attachmentData.data) {
+                      attachmentContent = Buffer.from(attachmentData.data, 'base64');
+                    } else {
+                      console.error('Attachment data has no content:', attachmentData);
+                      continue;
+                    }
+                  } else if (attachment.content) {
                     // Base64 encoded content
                     attachmentContent = Buffer.from(attachment.content, 'base64');
                   } else if (attachment.url) {
@@ -150,7 +169,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
                     const response = await fetch(attachment.url);
                     attachmentContent = Buffer.from(await response.arrayBuffer());
                   } else {
-                    console.error('Attachment has no content or URL:', attachment);
+                    console.error('Attachment has no attachmentId, content, or URL:', attachment);
                     continue;
                   }
 
