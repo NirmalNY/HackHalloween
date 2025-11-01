@@ -1,4 +1,4 @@
-import * as AgentMail from 'agentmail';
+import { AgentMail } from 'agentmail';
 
 let agentmailClient: any = null;
 

@@ -47,10 +47,8 @@ export default function Home() {
   // Create inbox mutation
   const createInboxMutation = useMutation({
     mutationFn: async (domain?: string) => {
-      return apiRequest('/api/inboxes', {
-        method: 'POST',
-        body: JSON.stringify({ domain }),
-      });
+      const res = await apiRequest('POST', '/api/inboxes', { domain });
+      return res.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/inboxes'] });
@@ -71,9 +69,8 @@ export default function Home() {
   // Sync emails mutation
   const syncEmailsMutation = useMutation({
     mutationFn: async (inboxId: string) => {
-      return apiRequest(`/api/inboxes/${inboxId}/sync`, {
-        method: 'POST',
-      });
+      const res = await apiRequest('POST', `/api/inboxes/${inboxId}/sync`);
+      return res.json();
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ['/api/inboxes', activeInbox?.id, 'emails'] });
@@ -97,10 +94,8 @@ export default function Home() {
   // Send email mutation
   const sendEmailMutation = useMutation({
     mutationFn: async ({ inboxId, data }: { inboxId: string; data: { to: string; subject: string; text: string } }) => {
-      return apiRequest(`/api/inboxes/${inboxId}/send`, {
-        method: 'POST',
-        body: JSON.stringify(data),
-      });
+      const res = await apiRequest('POST', `/api/inboxes/${inboxId}/send`, data);
+      return res.json();
     },
     onSuccess: (_data, variables) => {
       toast({
@@ -120,9 +115,8 @@ export default function Home() {
   // Sync to Drive mutation
   const syncToDriveMutation = useMutation({
     mutationFn: async (emailId: string) => {
-      return apiRequest(`/api/emails/${emailId}/sync-to-drive`, {
-        method: 'POST',
-      });
+      const res = await apiRequest('POST', `/api/emails/${emailId}/sync-to-drive`);
+      return res.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/inboxes', activeInbox?.id, 'emails'] });
@@ -144,9 +138,8 @@ export default function Home() {
   // Sync all to Drive mutation
   const syncAllToDriveMutation = useMutation({
     mutationFn: async (inboxId: string) => {
-      return apiRequest(`/api/inboxes/${inboxId}/sync-all-to-drive`, {
-        method: 'POST',
-      });
+      const res = await apiRequest('POST', `/api/inboxes/${inboxId}/sync-all-to-drive`);
+      return res.json();
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ['/api/inboxes', activeInbox?.id, 'emails'] });
