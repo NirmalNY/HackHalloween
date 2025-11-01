@@ -1,18 +1,24 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Mail, RefreshCw, CloudUpload, CheckCircle2 } from "lucide-react";
-import { type Email } from "@shared/schema";
+import { Mail, RefreshCw, CloudUpload, CheckCircle2, Cloud } from "lucide-react";
+import { type Email, type DriveEmail } from "@shared/schema";
+
+type EmailOrDrive = Email | DriveEmail;
+
+function isDriveEmail(email: EmailOrDrive): email is DriveEmail {
+  return 'createdTime' in email;
+}
 
 interface EmailListCardProps {
-  emails: Email[];
+  emails: EmailOrDrive[];
   onSync: () => void;
   onSyncToDrive: (emailId: string) => void;
   onSyncAllToDrive: () => void;
   isSyncing: boolean;
   isSyncingToDrive: boolean;
   selectedEmailId?: string;
-  onSelectEmail: (email: Email) => void;
+  onSelectEmail: (email: EmailOrDrive) => void;
 }
 
 export default function EmailListCard({ 
@@ -25,18 +31,25 @@ export default function EmailListCard({
   selectedEmailId,
   onSelectEmail 
 }: EmailListCardProps) {
-  const unsyncedCount = emails.filter(e => !e.syncedToDrive).length;
+  const unsyncedCount = emails.filter(e => !isDriveEmail(e) && !e.syncedToDrive).length;
+  const hasDriveEmails = emails.length > 0 && isDriveEmail(emails[0]);
 
   return (
     <Card>
       <CardHeader>
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
-            <Mail className="w-5 h-5 text-primary" />
-            <CardTitle className="text-lg font-medium">Received Emails</CardTitle>
+            {hasDriveEmails ? (
+              <Cloud className="w-5 h-5 text-primary" />
+            ) : (
+              <Mail className="w-5 h-5 text-primary" />
+            )}
+            <CardTitle className="text-lg font-medium">
+              {hasDriveEmails ? 'Emails from Google Drive' : 'Received Emails'}
+            </CardTitle>
           </div>
           <div className="flex items-center gap-2">
-            {unsyncedCount > 0 && (
+            {!hasDriveEmails && unsyncedCount > 0 && (
               <Button
                 variant="default"
                 size="sm"
@@ -75,59 +88,70 @@ export default function EmailListCard({
           </div>
         ) : (
           <div className="space-y-2">
-            {emails.map((email) => (
-              <div
-                key={email.id}
-                className={`p-4 rounded-md border hover-elevate cursor-pointer ${
-                  selectedEmailId === email.id ? 'bg-accent border-accent-border' : 'bg-background'
-                }`}
-                onClick={() => onSelectEmail(email)}
-                data-testid={`email-item-${email.id}`}
-              >
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-sm font-medium text-foreground truncate">
-                        {email.from}
-                      </span>
-                      {email.syncedToDrive && (
-                        <Badge variant="secondary" className="text-xs flex-shrink-0">
-                          <CheckCircle2 className="w-3 h-3 mr-1" />
-                          Synced
-                        </Badge>
-                      )}
+            {emails.map((email) => {
+              const isDrive = isDriveEmail(email);
+              const displayDate = isDrive ? new Date(email.date).toLocaleDateString() : new Date(email.receivedAt).toLocaleDateString();
+              const displayBody = isDrive ? email.content : (email.body || email.htmlBody);
+              
+              return (
+                <div
+                  key={email.id}
+                  className={`p-4 rounded-md border hover-elevate cursor-pointer ${
+                    selectedEmailId === email.id ? 'bg-accent border-accent-border' : 'bg-background'
+                  }`}
+                  onClick={() => onSelectEmail(email)}
+                  data-testid={`email-item-${email.id}`}
+                >
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="text-sm font-medium text-foreground truncate">
+                          {email.from}
+                        </span>
+                        {isDrive ? (
+                          <Badge variant="secondary" className="text-xs flex-shrink-0">
+                            <Cloud className="w-3 h-3 mr-1" />
+                            Drive
+                          </Badge>
+                        ) : email.syncedToDrive && (
+                          <Badge variant="secondary" className="text-xs flex-shrink-0">
+                            <CheckCircle2 className="w-3 h-3 mr-1" />
+                            Synced
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-sm font-medium text-foreground truncate">
+                        {email.subject}
+                      </p>
                     </div>
-                    <p className="text-sm font-medium text-foreground truncate">
-                      {email.subject}
-                    </p>
+                    <span className="text-xs text-muted-foreground flex-shrink-0">
+                      {displayDate}
+                    </span>
                   </div>
-                  <span className="text-xs text-muted-foreground flex-shrink-0">
-                    {new Date(email.receivedAt).toLocaleDateString()}
-                  </span>
+                  {displayBody && (
+                    <p className="text-sm text-muted-foreground line-clamp-2">
+                      {displayBody}
+                    </p>
+                  )}
+                  {!isDrive && !email.syncedToDrive && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSyncToDrive(email.id);
+                      }}
+                      disabled={isSyncingToDrive}
+                      className="mt-2"
+                      data-testid={`button-sync-to-drive-${email.id}`}
+                    >
+                      <CloudUpload className="w-3 h-3 mr-2" />
+                      Sync to Drive
+                    </Button>
+                  )}
                 </div>
-                {email.body && (
-                  <p className="text-sm text-muted-foreground line-clamp-2">
-                    {email.body}
-                  </p>
-                )}
-                {!email.syncedToDrive && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSyncToDrive(email.id);
-                    }}
-                    disabled={isSyncingToDrive}
-                    className="mt-2"
-                    data-testid={`button-sync-to-drive-${email.id}`}
-                  >
-                    <CloudUpload className="w-3 h-3 mr-2" />
-                    Sync to Drive
-                  </Button>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </CardContent>

@@ -1,11 +1,17 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { X, CloudUpload, CheckCircle2, ExternalLink } from "lucide-react";
-import { type Email } from "@shared/schema";
+import { X, CloudUpload, CheckCircle2, ExternalLink, Cloud } from "lucide-react";
+import { type Email, type DriveEmail } from "@shared/schema";
+
+type EmailOrDrive = Email | DriveEmail;
+
+function isDriveEmail(email: EmailOrDrive): email is DriveEmail {
+  return 'createdTime' in email;
+}
 
 interface EmailDetailCardProps {
-  email: Email;
+  email: EmailOrDrive;
   onClose: () => void;
   onSyncToDrive: (emailId: string) => void;
   isSyncingToDrive: boolean;
@@ -17,8 +23,11 @@ export default function EmailDetailCard({
   onSyncToDrive,
   isSyncingToDrive
 }: EmailDetailCardProps) {
-  const metadata = email.metadata as any;
-  const webViewLink = metadata?.webViewLink;
+  const isDrive = isDriveEmail(email);
+  const metadata = !isDrive ? (email.metadata as any) : null;
+  const webViewLink = isDrive ? email.webViewLink : metadata?.webViewLink;
+  const displayDate = isDrive ? new Date(email.date).toLocaleString() : new Date(email.receivedAt).toLocaleString();
+  const displayBody = isDrive ? email.content : (email.body || email.htmlBody || '(No content)');
 
   return (
     <Card>
@@ -53,13 +62,34 @@ export default function EmailDetailCard({
         <div>
           <label className="text-sm font-medium text-foreground">Received</label>
           <p className="text-sm text-muted-foreground mt-1" data-testid="text-email-received">
-            {new Date(email.receivedAt).toLocaleString()}
+            {displayDate}
           </p>
         </div>
 
         <div>
           <label className="text-sm font-medium text-foreground mb-2 block">Status</label>
-          {email.syncedToDrive ? (
+          {isDrive ? (
+            <div className="space-y-2">
+              <Badge variant="secondary" className="text-xs">
+                <Cloud className="w-3 h-3 mr-1" />
+                Stored in Google Drive
+              </Badge>
+              {webViewLink && (
+                <div>
+                  <a
+                    href={webViewLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm text-primary hover:underline inline-flex items-center gap-1"
+                    data-testid="link-view-in-drive"
+                  >
+                    View in Google Drive
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+              )}
+            </div>
+          ) : email.syncedToDrive ? (
             <div className="space-y-2">
               <Badge variant="secondary" className="text-xs">
                 <CheckCircle2 className="w-3 h-3 mr-1" />
@@ -100,7 +130,7 @@ export default function EmailDetailCard({
             className="p-4 bg-muted rounded-md text-sm text-foreground whitespace-pre-wrap"
             data-testid="text-email-body"
           >
-            {email.body || email.htmlBody || '(No content)'}
+            {displayBody}
           </div>
         </div>
       </CardContent>

@@ -39,3 +39,15 @@ export type Inbox = typeof inboxes.$inferSelect;
 
 export type InsertEmail = z.infer<typeof insertEmailSchema>;
 export type Email = typeof emails.$inferSelect;
+
+export type DriveEmail = {
+  id: string;
+  fileName: string;
+  content: string;
+  from: string;
+  to: string;
+  subject: string;
+  date: string;
+  webViewLink?: string;
+  createdTime: string;
+};

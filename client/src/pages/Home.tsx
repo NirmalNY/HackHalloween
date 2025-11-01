@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import Header from "@/components/Header";
 import CreateInboxCard from "@/components/CreateInboxCard";
@@ -8,11 +8,19 @@ import EmailListCard from "@/components/EmailListCard";
 import EmailDetailCard from "@/components/EmailDetailCard";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { type Inbox, type Email } from "@shared/schema";
+import { type Inbox, type Email, type DriveEmail } from "@shared/schema";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { Cloud } from "lucide-react";
 
 export default function Home() {
   const { toast } = useToast();
-  const [selectedEmail, setSelectedEmail] = useState<Email | null>(null);
+  const [selectedEmail, setSelectedEmail] = useState<Email | DriveEmail | null>(null);
+  const [useDriveAsSource, setUseDriveAsSource] = useState(true);
+
+  useEffect(() => {
+    setSelectedEmail(null);
+  }, [useDriveAsSource]);
 
   // Fetch inboxes
   const { data: inboxes = [], isLoading: isLoadingInboxes } = useQuery<Inbox[]>({
@@ -21,11 +29,20 @@ export default function Home() {
 
   const activeInbox = inboxes[0];
 
-  // Fetch emails for active inbox
-  const { data: emails = [], isLoading: isLoadingEmails } = useQuery<Email[]>({
+  // Fetch emails from memory storage
+  const { data: emailsFromStorage = [], isLoading: isLoadingStorageEmails } = useQuery<Email[]>({
     queryKey: ['/api/inboxes', activeInbox?.id, 'emails'],
-    enabled: !!activeInbox,
+    enabled: !!activeInbox && !useDriveAsSource,
   });
+
+  // Fetch emails from Google Drive
+  const { data: emailsFromDrive = [], isLoading: isLoadingDriveEmails } = useQuery<DriveEmail[]>({
+    queryKey: ['/api/inboxes', activeInbox?.id, 'emails-from-drive'],
+    enabled: !!activeInbox && useDriveAsSource,
+  });
+
+  const emails = useDriveAsSource ? emailsFromDrive : emailsFromStorage;
+  const isLoadingEmails = useDriveAsSource ? isLoadingDriveEmails : isLoadingStorageEmails;
 
   // Create inbox mutation
   const createInboxMutation = useMutation({
@@ -60,9 +77,12 @@ export default function Home() {
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ['/api/inboxes', activeInbox?.id, 'emails'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/inboxes', activeInbox?.id, 'emails-from-drive'] });
+      const syncedCount = data.synced || 0;
+      const driveSyncedCount = data.driveSync?.filter((r: any) => r.syncedToDrive).length || 0;
       toast({
         title: "Emails synced!",
-        description: `${data.synced} new email${data.synced !== 1 ? 's' : ''} retrieved.`,
+        description: `${syncedCount} new email${syncedCount !== 1 ? 's' : ''} retrieved${driveSyncedCount > 0 ? ` and ${driveSyncedCount} synced to Google Drive` : ''}.`,
       });
     },
     onError: (error: Error) => {
@@ -106,6 +126,7 @@ export default function Home() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/inboxes', activeInbox?.id, 'emails'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/inboxes', activeInbox?.id, 'emails-from-drive'] });
       toast({
         title: "Synced to Google Drive!",
         description: "Email has been saved to your Google Drive.",
@@ -129,6 +150,7 @@ export default function Home() {
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ['/api/inboxes', activeInbox?.id, 'emails'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/inboxes', activeInbox?.id, 'emails-from-drive'] });
       toast({
         title: "Bulk sync completed!",
         description: `${data.synced} email${data.synced !== 1 ? 's' : ''} synced to Google Drive.`,
@@ -208,6 +230,24 @@ export default function Home() {
                 onSendEmail={handleSendEmail}
                 isSending={sendEmailMutation.isPending}
                 hasInbox={true}
+              />
+            </div>
+
+            <div className="flex items-center gap-3 p-4 bg-card rounded-md border">
+              <Cloud className="h-5 w-5 text-muted-foreground" />
+              <div className="flex-1">
+                <Label htmlFor="drive-source" className="text-sm font-medium">
+                  Use Google Drive as data source
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Fetch emails from Google Drive instead of memory storage
+                </p>
+              </div>
+              <Switch
+                id="drive-source"
+                checked={useDriveAsSource}
+                onCheckedChange={setUseDriveAsSource}
+                data-testid="switch-drive-source"
               />
             </div>
 
