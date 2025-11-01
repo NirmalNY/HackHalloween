@@ -76,16 +76,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const syncResults = [];
       
       for (const message of messages) {
-        const existing = await storage.getEmailByAgentmailMessageId(message.id);
+        const messageId = message.messageId || message.id;
+        const existing = await storage.getEmailByAgentmailMessageId(messageId);
         if (!existing) {
           const email = await storage.createEmail({
             inboxId: inbox.id,
-            agentmailMessageId: message.id,
+            agentmailMessageId: messageId,
             from: message.from,
             subject: message.subject || '(No subject)',
-            body: message.text || null,
+            body: message.preview || message.text || null,
             htmlBody: message.html || null,
-            receivedAt: new Date(message.created_at),
+            receivedAt: new Date(message.timestamp || message.created_at),
             syncedToDrive: null,
             driveFileId: null,
             metadata: message,
