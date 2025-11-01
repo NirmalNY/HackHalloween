@@ -50,8 +50,7 @@ export async function listMessages(inboxId: string) {
 
 export async function sendEmail(inboxId: string, to: string, subject: string, text: string) {
   const client = await getAgentMailClient();
-  return await client.inboxes.messages.send({
-    inboxId,
+  return await client.inboxes.messages.send(inboxId, {
     to,
     subject,
     text,
