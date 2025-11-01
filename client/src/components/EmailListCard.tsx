@@ -1,7 +1,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Mail, RefreshCw, CloudUpload, CheckCircle2, Cloud, Paperclip, ChevronDown, ChevronRight } from "lucide-react";
+import { Mail, RefreshCw, CloudUpload, CheckCircle2, Cloud, Paperclip, ChevronDown, ChevronRight, Archive, ArchiveX, Inbox } from "lucide-react";
 import { useState } from "react";
 import { type Email, type DriveEmail } from "@shared/schema";
 
@@ -44,6 +44,9 @@ interface EmailListCardProps {
   isSyncingToDrive: boolean;
   selectedEmailId?: string;
   onSelectEmail: (email: EmailOrDrive) => void;
+  onArchive?: (emailId: string, archived: boolean) => void;
+  showArchived?: boolean;
+  onToggleView?: () => void;
 }
 
 export default function EmailListCard({ 
@@ -54,7 +57,10 @@ export default function EmailListCard({
   isSyncing,
   isSyncingToDrive,
   selectedEmailId,
-  onSelectEmail 
+  onSelectEmail,
+  onArchive,
+  showArchived = false,
+  onToggleView
 }: EmailListCardProps) {
   const [expandedThreads, setExpandedThreads] = useState<Set<string>>(new Set());
   const unsyncedCount = emails.filter(e => !isDriveEmail(e) && !e.syncedToDrive).length;
@@ -80,14 +86,36 @@ export default function EmailListCard({
           <div className="flex items-center gap-2">
             {hasDriveEmails ? (
               <Cloud className="w-5 h-5 text-primary" />
+            ) : showArchived ? (
+              <Archive className="w-5 h-5 text-primary" />
             ) : (
-              <Mail className="w-5 h-5 text-primary" />
+              <Inbox className="w-5 h-5 text-primary" />
             )}
             <CardTitle className="text-lg font-medium">
-              {hasDriveEmails ? 'Emails from Google Drive' : 'Received Emails'}
+              {hasDriveEmails ? 'Emails from Google Drive' : showArchived ? 'Archived Emails' : 'Inbox'}
             </CardTitle>
           </div>
           <div className="flex items-center gap-2">
+            {!hasDriveEmails && onToggleView && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onToggleView}
+                data-testid="button-toggle-view"
+              >
+                {showArchived ? (
+                  <>
+                    <Inbox className="w-4 h-4 mr-2" />
+                    View Inbox
+                  </>
+                ) : (
+                  <>
+                    <Archive className="w-4 h-4 mr-2" />
+                    View Archive
+                  </>
+                )}
+              </Button>
+            )}
             {!hasDriveEmails && unsyncedCount > 0 && (
               <Button
                 variant="default"
@@ -114,8 +142,10 @@ export default function EmailListCard({
         </div>
         <CardDescription>
           {emails.length === 0 
-            ? "No emails received yet. Send an email to your inbox to see it here."
-            : `${emails.length} email${emails.length !== 1 ? 's' : ''} received`
+            ? showArchived 
+              ? "No archived emails yet." 
+              : "No emails received yet. Send an email to your inbox to see it here."
+            : `${emails.length} email${emails.length !== 1 ? 's' : ''} ${showArchived ? 'archived' : 'received'}`
           }
         </CardDescription>
       </CardHeader>
@@ -203,22 +233,46 @@ export default function EmailListCard({
                         {isDriveEmail(email) ? email.content : (email.body || email.htmlBody)}
                       </p>
                     )}
-                    {!isDrive && !email.syncedToDrive && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSyncToDrive(email.id);
-                        }}
-                        disabled={isSyncingToDrive}
-                        className="mt-2"
-                        data-testid={`button-sync-to-drive-${email.id}`}
-                      >
-                        <CloudUpload className="w-3 h-3 mr-2" />
-                        Sync to Drive
-                      </Button>
-                    )}
+                    <div className="flex items-center gap-2 mt-2">
+                      {!isDrive && !email.syncedToDrive && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSyncToDrive(email.id);
+                          }}
+                          disabled={isSyncingToDrive}
+                          data-testid={`button-sync-to-drive-${email.id}`}
+                        >
+                          <CloudUpload className="w-3 h-3 mr-2" />
+                          Sync to Drive
+                        </Button>
+                      )}
+                      {!isDrive && onArchive && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onArchive(email.id, !email.archived);
+                          }}
+                          data-testid={`button-archive-${email.id}`}
+                        >
+                          {email.archived ? (
+                            <>
+                              <ArchiveX className="w-3 h-3 mr-2" />
+                              Unarchive
+                            </>
+                          ) : (
+                            <>
+                              <Archive className="w-3 h-3 mr-2" />
+                              Archive
+                            </>
+                          )}
+                        </Button>
+                      )}
+                    </div>
                   </div>
 
                   {/* Expanded thread messages */}

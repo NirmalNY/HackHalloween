@@ -17,6 +17,7 @@ export interface IStorage {
   createEmail(email: InsertEmail): Promise<Email>;
   updateEmail(id: string, updates: Partial<Email>): Promise<Email | undefined>;
   updateEmailDriveSync(id: string, driveFileId: string, webViewLink: string): Promise<Email | undefined>;
+  archiveEmail(id: string, archived: boolean): Promise<Email | undefined>;
 }
 
 export class MemStorage implements IStorage {
@@ -96,6 +97,7 @@ export class MemStorage implements IStorage {
       driveFileId: insertEmail.driveFileId || null,
       attachments: insertEmail.attachments || null,
       metadata: insertEmail.metadata || null,
+      archived: false,
     };
     this.emails.set(id, email);
     return email;
@@ -127,6 +129,18 @@ export class MemStorage implements IStorage {
         driveFileId,
         webViewLink,
       },
+    };
+    this.emails.set(id, updated);
+    return updated;
+  }
+
+  async archiveEmail(id: string, archived: boolean): Promise<Email | undefined> {
+    const email = this.emails.get(id);
+    if (!email) return undefined;
+
+    const updated: Email = {
+      ...email,
+      archived,
     };
     this.emails.set(id, updated);
     return updated;
@@ -194,7 +208,7 @@ export class DbStorage implements IStorage {
       id,
     };
     await db.insert(emails).values(email);
-    return { ...email, receivedAt: insertEmail.receivedAt || new Date() } as Email;
+    return { ...email, receivedAt: insertEmail.receivedAt || new Date(), archived: false } as Email;
   }
 
   async updateEmail(id: string, updates: Partial<Email>): Promise<Email | undefined> {
@@ -223,6 +237,17 @@ export class DbStorage implements IStorage {
           webViewLink,
         },
       })
+      .where(eq(emails.id, id));
+    
+    return await this.getEmail(id);
+  }
+
+  async archiveEmail(id: string, archived: boolean): Promise<Email | undefined> {
+    const email = await this.getEmail(id);
+    if (!email) return undefined;
+
+    await db.update(emails)
+      .set({ archived })
       .where(eq(emails.id, id));
     
     return await this.getEmail(id);

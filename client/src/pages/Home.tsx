@@ -16,6 +16,7 @@ export default function Home() {
   const { toast } = useToast();
   const [selectedEmail, setSelectedEmail] = useState<Email | DriveEmail | null>(null);
   const [useDriveAsSource, setUseDriveAsSource] = useState(true);
+  const [showArchived, setShowArchived] = useState(false);
 
   useEffect(() => {
     setSelectedEmail(null);
@@ -58,7 +59,10 @@ export default function Home() {
     enabled: !!activeInbox && useDriveAsSource,
   });
 
-  const emails = useDriveAsSource ? emailsFromDrive : emailsFromStorage;
+  const allEmails = useDriveAsSource ? emailsFromDrive : emailsFromStorage;
+  const emails = useDriveAsSource 
+    ? allEmails 
+    : (allEmails as Email[]).filter(e => e.archived === showArchived);
   const isLoadingEmails = useDriveAsSource ? isLoadingDriveEmails : isLoadingStorageEmails;
 
   // Create inbox mutation
@@ -199,6 +203,31 @@ export default function Home() {
     },
   });
 
+  // Archive email mutation
+  const archiveEmailMutation = useMutation({
+    mutationFn: async ({ emailId, archived }: { emailId: string; archived: boolean }) => {
+      const res = await apiRequest('PATCH', `/api/emails/${emailId}/archive`, { archived });
+      return res.json();
+    },
+    onSuccess: (data: Email) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/inboxes', activeInbox?.id, 'emails'] });
+      setSelectedEmail(null);
+      toast({
+        title: data.archived ? "Email archived" : "Email unarchived",
+        description: data.archived 
+          ? "Email moved to archive." 
+          : "Email restored to inbox.",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Failed to archive email",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleCreateInbox = () => {
     createInboxMutation.mutate();
   };
@@ -236,6 +265,15 @@ export default function Home() {
     if (activeInbox) {
       toggleAutoReplyMutation.mutate({ inboxId: activeInbox.id, enabled });
     }
+  };
+
+  const handleArchive = (emailId: string, archived: boolean) => {
+    archiveEmailMutation.mutate({ emailId, archived });
+  };
+
+  const handleToggleView = () => {
+    setShowArchived(!showArchived);
+    setSelectedEmail(null);
   };
 
   return (
@@ -316,6 +354,9 @@ export default function Home() {
                 isSyncingToDrive={syncToDriveMutation.isPending || syncAllToDriveMutation.isPending}
                 selectedEmailId={selectedEmail?.id}
                 onSelectEmail={setSelectedEmail}
+                onArchive={handleArchive}
+                showArchived={showArchived}
+                onToggleView={handleToggleView}
               />
               
               {selectedEmail && (
