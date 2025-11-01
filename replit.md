@@ -16,6 +16,7 @@ Preferred communication style: Simple, everyday language.
 - **Email Threading**: Groups emails by conversation thread with expandable/collapsible UI
 - **Dual Data Sources**: Toggle between PostgreSQL database and Google Drive as data source
 - **Archive System**: Archive emails to declutter inbox while keeping them accessible in a separate Archive view
+- **Read/Unread Tracking**: Visual distinction for unread emails with blue background and bold text; emails automatically marked as read when opened
 
 ### Google Drive Integration
 - **Automatic Sync**: Emails automatically sync to Google Drive upon receipt
@@ -101,8 +102,9 @@ Preferred communication style: Simple, everyday language.
 - Drizzle ORM configured for PostgreSQL with schema-first approach
 - Two main tables:
   - `inboxes`: Stores created email inbox information (id, email, domain, agentmail_inbox_id, auto_reply_enabled, created_at)
-  - `emails`: Stores received emails with metadata (id, inbox_id, agentmail_message_id, thread_id, from, subject, body, html_body, received_at, synced_to_drive, drive_file_id, attachments, metadata, archived)
+  - `emails`: Stores received emails with metadata (id, inbox_id, agentmail_message_id, thread_id, from, subject, body, html_body, received_at, synced_to_drive, drive_file_id, attachments, metadata, archived, read)
 - Archive field: Boolean with default false, omitted from insert schema to use database default
+- Read field: Boolean with default false, omitted from insert schema to use database default
 - Zod schema validation using `drizzle-zod` for runtime type checking
 - Migration files stored in `./migrations/` directory
 
