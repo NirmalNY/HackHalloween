@@ -82,6 +82,28 @@ async function intelligentlyFileEmail(
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Initialize or get the single inbox
+  // Create a new inbox with optional custom domain
+  app.post("/api/inboxes", async (req, res) => {
+    try {
+      const { domain } = req.body;
+      
+      console.log('Creating AgentMail inbox with domain:', domain || 'default');
+      const agentmailInbox = await createInbox(domain);
+      console.log('AgentMail inbox response:', agentmailInbox);
+      
+      const inbox = await storage.createInbox({
+        email: agentmailInbox.inboxId,
+        domain: domain || null,
+        agentmailInboxId: agentmailInbox.inboxId,
+      });
+      
+      res.json(inbox);
+    } catch (error: any) {
+      console.error('Error creating inbox:', error);
+      res.status(500).json({ error: error.message || 'Failed to create inbox' });
+    }
+  });
+
   app.post("/api/inboxes/init", async (req, res) => {
     try {
       // Check if we already have an inbox

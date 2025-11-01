@@ -1,13 +1,22 @@
+import { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Inbox, Loader2 } from "lucide-react";
 
 interface CreateInboxCardProps {
-  onCreateInbox: () => void;
+  onCreateInbox: (domain?: string) => void;
   isCreating: boolean;
 }
 
 export default function CreateInboxCard({ onCreateInbox, isCreating }: CreateInboxCardProps) {
+  const [customDomain, setCustomDomain] = useState("");
+
+  const handleCreate = () => {
+    onCreateInbox(customDomain.trim() || undefined);
+  };
+
   return (
     <Card>
       <CardHeader>
@@ -16,12 +25,29 @@ export default function CreateInboxCard({ onCreateInbox, isCreating }: CreateInb
           <CardTitle className="text-lg font-medium">Create New Inbox</CardTitle>
         </div>
         <CardDescription>
-          Generate a new email inbox using the AgentMail API
+          Generate a new email inbox with an optional custom domain
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="custom-domain" className="text-sm font-medium">
+            Custom Domain (Optional)
+          </Label>
+          <Input
+            id="custom-domain"
+            type="text"
+            placeholder="e.g., halloweenyc"
+            value={customDomain}
+            onChange={(e) => setCustomDomain(e.target.value)}
+            disabled={isCreating}
+            data-testid="input-custom-domain"
+          />
+          <p className="text-xs text-muted-foreground">
+            Leave empty for a random email, or enter a custom domain like "halloweenyc"
+          </p>
+        </div>
         <Button 
-          onClick={onCreateInbox}
+          onClick={handleCreate}
           disabled={isCreating}
           className="w-full sm:w-auto"
           data-testid="button-create-inbox"

@@ -292,8 +292,8 @@ export default function Home() {
     },
   });
 
-  const handleCreateInbox = () => {
-    createInboxMutation.mutate();
+  const handleCreateInbox = (domain?: string) => {
+    createInboxMutation.mutate(domain);
   };
 
   const handleSyncEmails = () => {
