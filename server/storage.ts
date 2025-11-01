@@ -75,6 +75,7 @@ export class MemStorage implements IStorage {
       ...insertEmail,
       body: insertEmail.body || null,
       htmlBody: insertEmail.htmlBody || null,
+      threadId: insertEmail.threadId || null,
       id,
       receivedAt: insertEmail.receivedAt || new Date(),
       syncedToDrive: insertEmail.syncedToDrive || null,

@@ -10,6 +10,30 @@ function isDriveEmail(email: EmailOrDrive): email is DriveEmail {
   return 'createdTime' in email;
 }
 
+// Group emails by threadId or subject
+function groupEmailsByThread(emails: EmailOrDrive[]): Map<string, EmailOrDrive[]> {
+  const threads = new Map<string, EmailOrDrive[]>();
+  
+  for (const email of emails) {
+    const threadKey = (!isDriveEmail(email) && email.threadId) ? email.threadId : (email.subject || email.id);
+    const existing = threads.get(threadKey) || [];
+    existing.push(email);
+    threads.set(threadKey, existing);
+  }
+  
+  // Sort emails within each thread by date (newest first)
+  for (const [key, threadEmails] of threads.entries()) {
+    threadEmails.sort((a, b) => {
+      const dateA = new Date(isDriveEmail(a) ? a.createdTime : a.receivedAt);
+      const dateB = new Date(isDriveEmail(b) ? b.createdTime : b.receivedAt);
+      return dateB.getTime() - dateA.getTime();
+    });
+    threads.set(key, threadEmails);
+  }
+  
+  return threads;
+}
+
 interface EmailListCardProps {
   emails: EmailOrDrive[];
   onSync: () => void;
@@ -88,7 +112,8 @@ export default function EmailListCard({
           </div>
         ) : (
           <div className="space-y-2">
-            {emails.map((email) => {
+            {Array.from(groupEmailsByThread(emails).values()).map((threadEmails) => {
+              const email = threadEmails[0]; // Show the most recent email in the thread
               const isDrive = isDriveEmail(email);
               const displayDate = isDrive ? new Date(email.date).toLocaleDateString() : new Date(email.receivedAt).toLocaleDateString();
               const displayBody = isDrive ? email.content : (email.body || email.htmlBody);
@@ -108,7 +133,12 @@ export default function EmailListCard({
                         <span className="text-sm font-medium text-foreground truncate">
                           {email.from}
                         </span>
-                        {!isDrive && email.attachments && Array.isArray(email.attachments) && (email.attachments as any[]).length > 0 && (
+                        {threadEmails.length > 1 && (
+                          <Badge variant="secondary" className="text-xs flex-shrink-0">
+                            {threadEmails.length} messages
+                          </Badge>
+                        )}
+                        {email.attachments && Array.isArray(email.attachments) && (email.attachments as any[]).length > 0 && (
                           <Badge variant="outline" className="text-xs flex-shrink-0">
                             <Paperclip className="w-3 h-3 mr-1" />
                             {(email.attachments as any[]).length}

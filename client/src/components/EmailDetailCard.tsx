@@ -135,7 +135,7 @@ export default function EmailDetailCard({
         </div>
 
         {/* Display attachments */}
-        {!isDrive && email.attachments && Array.isArray(email.attachments) && (email.attachments as any[]).length > 0 && (
+        {email.attachments && Array.isArray(email.attachments) && (email.attachments as any[]).length > 0 && (
           <div>
             <label className="text-sm font-medium text-foreground mb-2 block flex items-center gap-2">
               <Paperclip className="w-4 h-4" />

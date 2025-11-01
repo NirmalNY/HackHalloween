@@ -94,6 +94,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const email = await storage.createEmail({
             inboxId: inbox.id,
             agentmailMessageId: messageId,
+            threadId: message.threadId || null,
             from: message.from,
             subject: message.subject || '(No subject)',
             body: message.preview || message.text || null,
@@ -430,8 +431,25 @@ ${email.body || email.htmlBody || '(No content)'}`;
         return res.status(404).json({ error: 'Inbox not found' });
       }
 
-      const emails = await getEmailsFromDrive(inbox.email);
-      res.json(emails);
+      const driveEmails = await getEmailsFromDrive(inbox.email);
+      
+      // Enrich Drive emails with attachment metadata from database
+      const enrichedEmails = await Promise.all(driveEmails.map(async (driveEmail) => {
+        // Find corresponding database email by driveFileId
+        const dbEmails = await storage.getEmailsByInboxId(inbox.id);
+        const dbEmail = dbEmails.find(e => e.driveFileId === driveEmail.id);
+        
+        if (dbEmail && dbEmail.attachments) {
+          return {
+            ...driveEmail,
+            attachments: dbEmail.attachments,
+            threadId: dbEmail.threadId,
+          };
+        }
+        return driveEmail;
+      }));
+      
+      res.json(enrichedEmails);
     } catch (error: any) {
       console.error('Error fetching emails from Google Drive:', error);
       res.status(500).json({ error: error.message || 'Failed to fetch emails from Google Drive' });

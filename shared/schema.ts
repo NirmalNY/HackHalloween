@@ -15,6 +15,7 @@ export const emails = pgTable("emails", {
   id: varchar("id").primaryKey(),
   inboxId: varchar("inbox_id").notNull().references(() => inboxes.id),
   agentmailMessageId: text("agentmail_message_id").notNull(),
+  threadId: text("thread_id"),
   from: text("from").notNull(),
   subject: text("subject").notNull(),
   body: text("body"),
