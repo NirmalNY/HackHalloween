@@ -10,10 +10,10 @@ export default function Header() {
           </div>
           <div>
             <h1 className="text-3xl font-semibold text-foreground" data-testid="text-app-title">
-              AgentMail SDK Dashboard
+              Golden Email Manager
             </h1>
             <p className="text-sm text-muted-foreground mt-1">
-              Create inboxes and send test emails with the AgentMail API
+              Manage your emails with AI-powered automation and Google Drive integration
             </p>
           </div>
         </div>

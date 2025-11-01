@@ -75,7 +75,7 @@ export default function Home() {
       queryClient.invalidateQueries({ queryKey: ['/api/inboxes'] });
       toast({
         title: "Inbox created successfully!",
-        description: "Your new AgentMail inbox is ready to receive emails.",
+        description: "Your new inbox is ready to receive emails.",
       });
     },
     onError: (error: Error) => {

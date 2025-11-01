@@ -1,4 +1,4 @@
-# AgentMail SDK Dashboard
+# Golden Email Manager
 
 ## Overview
 
