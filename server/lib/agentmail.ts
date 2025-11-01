@@ -63,9 +63,11 @@ export async function getMessage(inboxId: string, messageId: string) {
 }
 
 export async function getAttachment(inboxId: string, messageId: string, attachmentId: string) {
-  const apiKey = process.env.AGENTMAIL_API_KEY;
+  const client = await getAgentMailClient();
+  const apiKey = (client as any)._options?.apiKey;
+  
   if (!apiKey) {
-    throw new Error('AGENTMAIL_API_KEY environment variable is not set');
+    throw new Error('AgentMail API key not available');
   }
   
   const url = `https://api.agentmail.to/v0/inboxes/${inboxId}/messages/${messageId}/attachments/${attachmentId}`;
