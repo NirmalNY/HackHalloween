@@ -17,7 +17,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Create new inbox
       console.log('Creating AgentMail inbox...');
-      const agentmailInbox = await createInbox(null);
+      const agentmailInbox = await createInbox(undefined);
       console.log('AgentMail inbox response:', agentmailInbox);
       
       const inbox = await storage.createInbox({
@@ -66,19 +66,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: 'Inbox not found' });
       }
 
-      const messagesResponse = await listMessages(inbox.agentmailInboxId);
+      const messagesResponse: any = await listMessages(inbox.agentmailInboxId);
       console.log('Messages response:', messagesResponse);
       
-      // Handle both array and object with items property
-      const messages = Array.isArray(messagesResponse) ? messagesResponse : (messagesResponse?.items || []);
+      // Handle both array and object with messages property
+      const messages = Array.isArray(messagesResponse) 
+        ? messagesResponse 
+        : (messagesResponse?.messages || messagesResponse?.items || []);
       
       const newEmails = [];
       const syncResults = [];
       
       for (const message of messages) {
         const messageId = message.messageId || message.id;
+        console.log('Processing message:', { messageId, subject: message.subject });
+        
         const existing = await storage.getEmailByAgentmailMessageId(messageId);
+        console.log('Existing email check:', existing ? 'FOUND' : 'NOT FOUND');
+        
         if (!existing) {
+          console.log('Creating new email:', { 
+            messageId, 
+            from: message.from, 
+            subject: message.subject 
+          });
+          
           const email = await storage.createEmail({
             inboxId: inbox.id,
             agentmailMessageId: messageId,
@@ -91,6 +103,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             driveFileId: null,
             metadata: message,
           });
+          
+          console.log('Email created successfully:', email.id);
           newEmails.push(email);
           
           // Automatically sync to Google Drive
