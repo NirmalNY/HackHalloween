@@ -22,14 +22,16 @@ Preferred communication style: Simple, everyday language.
 - **Attachment Support**: Handles PDF, PNG, and other file types with inline preview
 - **Unified Experience**: Attachments visible in both Database and Drive modes
 
-### AI-Powered Auto-Reply & Document Retrieval
+### AI-Powered Auto-Reply & Intelligent Document Assistant
 - **Smart Responses**: AI generates personalized confirmation emails based on message content
-- **Document Request Detection**: AI automatically detects when emails are requesting documents/files
+- **Question Detection & Answering**: AI detects when emails ask questions (e.g., "What's the annual rent?") and parses PDF/text documents to provide intelligent answers
+- **Document Request Detection**: AI automatically detects when emails are requesting documents/files to be sent as attachments
+- **PDF Parsing**: Extracts text from PDF files to answer specific questions about document contents
 - **Intelligent Search**: Searches Google Drive by company name, subject line, or content keywords
-- **Automatic Attachments**: Downloads and attaches matching documents to email replies
+- **Automatic Attachments**: Downloads and attaches matching documents to email replies (for document requests)
 - **Toggle On/Off**: Easy switch to enable/disable auto-reply per inbox
 - **OpenAI Integration**: Uses GPT-4o-mini via Replit AI Integrations (no API key needed)
-- **Automatic Processing**: Replies with documents sent immediately when requests arrive
+- **Automatic Processing**: Answers questions and sends documents immediately when requests arrive
 
 ## System Architecture
 

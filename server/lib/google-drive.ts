@@ -1,5 +1,6 @@
 import { google } from 'googleapis';
-import pdfParse from 'pdf-parse';
+import * as pdfParsePkg from 'pdf-parse';
+const pdfParse = (pdfParsePkg as any).default || pdfParsePkg;
 
 let connectionSettings: any;
 

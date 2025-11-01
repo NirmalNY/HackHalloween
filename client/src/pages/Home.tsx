@@ -306,29 +306,25 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2">
-                <EmailListCard
-                  emails={emails}
-                  onSync={handleSyncEmails}
-                  onSyncToDrive={handleSyncToDrive}
-                  onSyncAllToDrive={handleSyncAllToDrive}
-                  isSyncing={syncEmailsMutation.isPending}
-                  isSyncingToDrive={syncToDriveMutation.isPending || syncAllToDriveMutation.isPending}
-                  selectedEmailId={selectedEmail?.id}
-                  onSelectEmail={setSelectedEmail}
-                />
-              </div>
+            <div className="grid grid-cols-1 gap-6">
+              <EmailListCard
+                emails={emails}
+                onSync={handleSyncEmails}
+                onSyncToDrive={handleSyncToDrive}
+                onSyncAllToDrive={handleSyncAllToDrive}
+                isSyncing={syncEmailsMutation.isPending}
+                isSyncingToDrive={syncToDriveMutation.isPending || syncAllToDriveMutation.isPending}
+                selectedEmailId={selectedEmail?.id}
+                onSelectEmail={setSelectedEmail}
+              />
               
               {selectedEmail && (
-                <div>
-                  <EmailDetailCard
-                    email={selectedEmail}
-                    onClose={() => setSelectedEmail(null)}
-                    onSyncToDrive={handleSyncToDrive}
-                    isSyncingToDrive={syncToDriveMutation.isPending}
-                  />
-                </div>
+                <EmailDetailCard
+                  email={selectedEmail}
+                  onClose={() => setSelectedEmail(null)}
+                  onSyncToDrive={handleSyncToDrive}
+                  isSyncingToDrive={syncToDriveMutation.isPending}
+                />
               )}
             </div>
           </div>

@@ -2,9 +2,9 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { createInbox, listMessages, sendEmail, getMessage, getAttachment, replyToEmail } from "./lib/agentmail";
-import { getOrCreateFolder, uploadEmailAsTextFile, uploadFile, getEmailsFromDrive, searchDriveFiles, downloadFile, getFileMetadata } from "./lib/google-drive";
+import { getOrCreateFolder, uploadEmailAsTextFile, uploadFile, getEmailsFromDrive, searchDriveFiles, downloadFile, getFileMetadata, extractTextFromFile } from "./lib/google-drive";
 import { insertInboxSchema, insertEmailSchema } from "@shared/schema";
-import { generateAutoReply, detectDocumentRequest, generateDocumentReply } from "./lib/ai-reply";
+import { generateAutoReply, detectDocumentRequest, generateDocumentReply, analyzeEmailIntent, answerQuestionFromDocuments } from "./lib/ai-reply";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Initialize or get the single inbox
@@ -135,18 +135,56 @@ export async function registerRoutes(app: Express): Promise<Server> {
             try {
               const emailBody = email.body || email.htmlBody || '';
               
-              // Detect if this is a document retrieval request
-              const docRequest = await detectDocumentRequest({
+              // Analyze email intent (question, document request, or general)
+              const analysis = await analyzeEmailIntent({
                 from: email.from,
                 subject: email.subject,
                 body: emailBody,
               });
               
-              if (docRequest.isDocumentRequest && docRequest.searchQuery) {
-                console.log(`Document request detected: "${docRequest.searchQuery}"`);
+              console.log(`Email intent: ${analysis.type}`, analysis.reason);
+              
+              if (analysis.type === 'question' && analysis.question) {
+                // User is asking a question - search for documents and extract text to answer
+                console.log(`Question detected: "${analysis.question}"`);
                 
-                // Search Google Drive for matching documents
-                const searchResults = await searchDriveFiles(docRequest.searchQuery, 5);
+                // Use searchQuery if provided, otherwise use the question itself
+                const searchQuery = analysis.searchQuery || analysis.question;
+                console.log(`Search query: "${searchQuery}"`);
+                
+                const searchResults = await searchDriveFiles(searchQuery, 5);
+                console.log(`Found ${searchResults.length} documents in Google Drive`);
+                
+                // Extract text from documents (PDFs and text files)
+                const documentContents: Array<{ filename: string; text: string }> = [];
+                
+                for (const file of searchResults) {
+                  try {
+                    const text = await extractTextFromFile(file.id!, file.mimeType || '');
+                    if (text) {
+                      documentContents.push({
+                        filename: file.name || 'Unnamed',
+                        text: text.substring(0, 10000), // Limit to prevent token overflow
+                      });
+                      console.log(`Extracted text from: ${file.name} (${text.length} chars)`);
+                    }
+                  } catch (extractError: any) {
+                    console.error(`Error extracting text from ${file.name}:`, extractError);
+                  }
+                }
+                
+                // Use AI to answer the question based on document contents
+                const answer = await answerQuestionFromDocuments(analysis.question, documentContents);
+                
+                // Send answer (no attachments, just the intelligent response)
+                await replyToEmail(inbox.agentmailInboxId, messageId, answer);
+                console.log(`Question answered and sent to ${email.from}`);
+                
+              } else if (analysis.type === 'document_request' && analysis.searchQuery) {
+                // User wants documents sent - search and attach files
+                console.log(`Document request detected: "${analysis.searchQuery}"`);
+                
+                const searchResults = await searchDriveFiles(analysis.searchQuery, 5);
                 console.log(`Found ${searchResults.length} documents in Google Drive`);
                 
                 // Download documents and prepare attachments
@@ -174,14 +212,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 // Generate reply with only successfully downloaded documents
                 const replyText = await generateDocumentReply(
                   successfulFiles,
-                  docRequest.searchQuery
+                  analysis.searchQuery
                 );
                 
                 // Send reply with attachments
                 await replyToEmail(inbox.agentmailInboxId, messageId, replyText, attachments.length > 0 ? attachments : undefined);
                 console.log(`Document reply sent to ${email.from} with ${attachments.length} attachment(s)`);
+                
               } else {
-                // Standard auto-reply
+                // General message - send standard auto-reply
                 const replyText = await generateAutoReply({
                   from: email.from,
                   subject: email.subject,
