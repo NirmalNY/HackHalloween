@@ -1,4 +1,5 @@
 import { google } from 'googleapis';
+import pdfParse from 'pdf-parse';
 
 let connectionSettings: any;
 
@@ -76,6 +77,33 @@ export async function downloadFile(fileId: string) {
   );
   
   return Buffer.from(response.data as ArrayBuffer);
+}
+
+export async function extractPdfText(pdfBuffer: Buffer): Promise<string> {
+  try {
+    const data = await pdfParse(pdfBuffer);
+    return data.text;
+  } catch (error) {
+    console.error('Error extracting PDF text:', error);
+    return '';
+  }
+}
+
+export async function extractTextFromFile(fileId: string, mimeType: string): Promise<string> {
+  try {
+    const fileBuffer = await downloadFile(fileId);
+    
+    if (mimeType === 'application/pdf') {
+      return await extractPdfText(fileBuffer);
+    } else if (mimeType === 'text/plain') {
+      return fileBuffer.toString('utf-8');
+    }
+    
+    return '';
+  } catch (error) {
+    console.error(`Error extracting text from file ${fileId}:`, error);
+    return '';
+  }
 }
 
 export async function getFileMetadata(fileId: string) {

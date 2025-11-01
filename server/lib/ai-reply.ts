@@ -5,6 +5,13 @@ const openai = new OpenAI({
   baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
 });
 
+export interface EmailAnalysis {
+  type: 'question' | 'document_request' | 'general';
+  searchQuery?: string;
+  question?: string;
+  reason?: string;
+}
+
 export interface DocumentRequest {
   isDocumentRequest: boolean;
   searchQuery?: string;
@@ -111,6 +118,111 @@ Generate only the reply text, without any greeting or signature.`;
   } catch (error) {
     console.error('Error generating auto-reply:', error);
     return 'Thank you for your email. Your request has been received and will be processed shortly.';
+  }
+}
+
+export async function analyzeEmailIntent(emailData: {
+  from: string;
+  subject: string;
+  body: string;
+}): Promise<EmailAnalysis> {
+  const prompt = `Analyze the following email to determine what the sender wants:
+
+Email:
+From: ${emailData.from}
+Subject: ${emailData.subject}
+Body: ${emailData.body}
+
+Classify as:
+- "question": Asking a specific question that needs an answer (e.g., "What is the rent?" "When does the lease end?")
+- "document_request": Requesting documents to be sent (e.g., "Send me the contract" "Can you share the report?")
+- "general": General message, greeting, or other
+
+Respond in JSON format:
+{
+  "type": "question" | "document_request" | "general",
+  "searchQuery": "keywords to search for relevant documents (required for question and document_request)",
+  "question": "the specific question being asked (only for type: question)",
+  "reason": "brief explanation"
+}`;
+
+  try {
+    const completion = await openai.chat.completions.create({
+      model: 'gpt-4o-mini',
+      messages: [
+        {
+          role: 'system',
+          content: 'You are an AI that analyzes emails and classifies user intent. Always respond with valid JSON.',
+        },
+        {
+          role: 'user',
+          content: prompt,
+        },
+      ],
+      temperature: 0.3,
+      max_tokens: 250,
+      response_format: { type: 'json_object' },
+    });
+
+    const result = JSON.parse(completion.choices[0]?.message?.content || '{}');
+    return {
+      type: result.type || 'general',
+      searchQuery: result.searchQuery,
+      question: result.question,
+      reason: result.reason,
+    };
+  } catch (error) {
+    console.error('Error analyzing email intent:', error);
+    return { type: 'general' };
+  }
+}
+
+export async function answerQuestionFromDocuments(
+  question: string,
+  documentContents: Array<{ filename: string; text: string }>
+): Promise<string> {
+  if (documentContents.length === 0) {
+    return `I couldn't find any documents to answer your question: "${question}". Please let me know if you'd like me to search with different terms.`;
+  }
+
+  const contextText = documentContents
+    .map(doc => `--- ${doc.filename} ---\n${doc.text}`)
+    .join('\n\n');
+
+  const prompt = `Based on the following document contents, please answer this question:
+
+Question: ${question}
+
+Documents:
+${contextText.substring(0, 12000)}
+
+Provide a direct, concise answer. If the information is not in the documents, say so.`;
+
+  try {
+    const completion = await openai.chat.completions.create({
+      model: 'gpt-4o-mini',
+      messages: [
+        {
+          role: 'system',
+          content: 'You are a helpful assistant that answers questions based on provided documents. Be concise and accurate.',
+        },
+        {
+          role: 'user',
+          content: prompt,
+        },
+      ],
+      temperature: 0.3,
+      max_tokens: 500,
+    });
+
+    const answer = completion.choices[0]?.message?.content || 'I was unable to find an answer to your question in the documents.';
+    
+    // Add source attribution
+    const sources = documentContents.map(doc => doc.filename).join(', ');
+    return `${answer}\n\n(Source: ${sources})`;
+  } catch (error) {
+    console.error('Error answering question:', error);
+    return 'I encountered an error while analyzing the documents. Please try again.';
   }
 }
 
