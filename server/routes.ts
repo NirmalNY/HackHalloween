@@ -218,6 +218,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const messageId = message.messageId || message.id;
         console.log('Processing message:', { messageId, subject: message.subject });
         
+        // Skip emails from ourselves to avoid processing self-replies
+        const messageSenderEmail = extractEmailAddress(message.from);
+        if (messageSenderEmail === inbox.email) {
+          console.log('Skipping self-sent email');
+          continue;
+        }
+        
         const existing = await storage.getEmailByAgentmailMessageId(messageId);
         console.log('Existing email check:', existing ? 'FOUND' : 'NOT FOUND');
         
