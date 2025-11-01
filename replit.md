@@ -2,7 +2,7 @@
 
 ## Overview
 
-This is a full-stack web application that provides a dashboard interface for managing email inboxes and messages using the AgentMail SDK. The application allows users to create temporary email inboxes, send and receive test emails, automatically organize emails into Google Drive folders, and leverage AI-powered auto-reply functionality. It serves as a developer-focused productivity tool for testing and managing email workflows with intelligent automation.
+This is a full-stack web application that provides a dashboard interface for managing email inboxes and messages using the AgentMail SDK. The application allows users to create temporary email inboxes, send and receive test emails, automatically organize emails into Google Drive folders based on AI-analyzed content and keywords (replacing the previous sender-based organization), supports toggling between Google Drive and database as data sources, handles email attachments with inline preview, groups emails by conversation threads, features AI-powered capabilities including auto-reply and intelligent question-answering that parses PDF/document contents, includes an archive system to organize emails into separate Inbox and Archive folders, and automatically requests clarification from senders when the filing destination is uncertain. It serves as a developer-focused productivity tool for testing and managing email workflows with intelligent automation.
 
 ## User Preferences
 
@@ -19,12 +19,18 @@ Preferred communication style: Simple, everyday language.
 
 ### Google Drive Integration
 - **Automatic Sync**: Emails automatically sync to Google Drive upon receipt
-- **Hierarchical Organization**: Files organized by inbox → sender → files
+- **Intelligent Topic-Based Organization**: AI analyzes email content and organizes files by topic instead of sender (e.g., "Project Alpha", "Budget Reports", "Customer Support")
+- **Smart Folder Matching**: Searches existing folders to group related emails together, even from different senders
 - **Attachment Support**: Handles PDF, PNG, and other file types with inline preview
 - **Unified Experience**: Attachments visible in both Database and Drive modes
+- **Clarification System**: When topic is unclear, automatically requests clarification from sender and files email in "General" folder
 
 ### AI-Powered Auto-Reply & Intelligent Document Assistant
 - **Smart Responses**: AI generates personalized confirmation emails based on message content
+- **Intelligent Email Filing**: AI analyzes email content to suggest topic-based folder names for automatic organization
+- **Folder Topic Suggestions**: Identifies 1-3 relevant topics from email content with confidence scoring
+- **Smart Folder Reuse**: Matches emails to existing topic folders to keep related content together
+- **Clarification Requests**: Automatically asks senders for filing preferences when topic is uncertain (confidence < 0.7)
 - **Question Detection & Answering**: AI detects when emails ask questions (e.g., "What's the annual rent?") and parses PDF/text documents to provide intelligent answers
 - **Document Request Detection**: AI automatically detects when emails are requesting documents/files to be sent as attachments
 - **PDF Parsing**: Extracts text from PDF files to answer specific questions about document contents
@@ -32,7 +38,7 @@ Preferred communication style: Simple, everyday language.
 - **Automatic Attachments**: Downloads and attaches matching documents to email replies (for document requests)
 - **Toggle On/Off**: Easy switch to enable/disable auto-reply per inbox
 - **OpenAI Integration**: Uses GPT-4o-mini via Replit AI Integrations (no API key needed)
-- **Automatic Processing**: Answers questions and sends documents immediately when requests arrive
+- **Automatic Processing**: Answers questions, files emails, and sends documents immediately when requests arrive
 
 ## System Architecture
 
@@ -123,17 +129,21 @@ Preferred communication style: Simple, everyday language.
   - Authentication: API key via Replit connectors
   - Key operations: `createInbox()`, `sendEmail()`, `listMessages()`, `replyToEmail()`
 
-- **Google Drive API**: Automatic email organization and storage with hierarchical folder structure
+- **Google Drive API**: Automatic email organization and storage with intelligent topic-based folder structure
   - SDK: `googleapis` npm package
   - Authentication: OAuth 2.0 via Replit connectors with automatic token refresh
-  - Operations: Folder creation/retrieval, file upload with metadata
-  - Folder structure: `AgentMail Emails / {inbox email} / {sender email} / files`
+  - Operations: Folder creation/retrieval, file upload with metadata, folder search by keywords
+  - Folder structure: `AgentMail Emails / {inbox email} / {AI-suggested topic} / files`
+  - Intelligent filing: AI analyzes content to determine topics, searches for existing matching folders
+  - Clarification system: Sends auto-reply when topic is unclear (confidence < 0.7), files in "General" folder
   - Supports: Email bodies (.txt files) and attachments (PDF, PNG, etc.)
 
-- **OpenAI API**: AI-powered email auto-reply and document retrieval via Replit AI Integrations
+- **OpenAI API**: AI-powered email auto-reply, intelligent filing, and document retrieval via Replit AI Integrations
   - Model: GPT-4o-mini for cost-effective, fast responses
   - Authentication: Managed through Replit AI Integrations (no API key needed)
   - Operations:
+    - Analyze email content to suggest topic-based folder names
+    - Generate clarification questions when filing destination is uncertain
     - Generate personalized confirmation emails based on incoming message content
     - Detect document retrieval requests in email content
     - Parse search queries for company names, subjects, and keywords
