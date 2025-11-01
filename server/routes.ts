@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { createInbox, listMessages, sendEmail } from "./lib/agentmail";
-import { getOrCreateFolder, uploadEmailAsTextFile } from "./lib/google-drive";
+import { getOrCreateFolder, uploadEmailAsTextFile, getEmailsFromDrive } from "./lib/google-drive";
 import { insertInboxSchema, insertEmailSchema } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -59,7 +59,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Fetch messages from AgentMail and sync to storage
+  // Fetch messages from AgentMail and sync to storage and Google Drive
   app.post("/api/inboxes/:id/sync", async (req, res) => {
     try {
       const inbox = await storage.getInbox(req.params.id);
@@ -70,6 +70,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const messages = await listMessages(inbox.agentmailInboxId);
       
       const newEmails = [];
+      const syncResults = [];
+      
       for (const message of messages) {
         const existing = await storage.getEmailByAgentmailMessageId(message.id);
         if (!existing) {
@@ -86,12 +88,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
             metadata: message,
           });
           newEmails.push(email);
+          
+          // Automatically sync to Google Drive
+          try {
+            const rootFolder = await getOrCreateFolder('AgentMail Emails');
+            const inboxFolder = await getOrCreateFolder(inbox.email, rootFolder.id!);
+            const senderFolder = await getOrCreateFolder(email.from, inboxFolder.id!);
+
+            const emailContent = `From: ${email.from}
+To: ${inbox.email}
+Subject: ${email.subject}
+Date: ${email.receivedAt.toLocaleString()}
+
+${email.body || email.htmlBody || '(No content)'}`;
+
+            const date = email.receivedAt.toISOString().split('T')[0];
+            const safeSubject = email.subject.replace(/[^a-z0-9]/gi, '_').substring(0, 50);
+            const fileName = `${date}_${safeSubject}.txt`;
+
+            const driveFile = await uploadEmailAsTextFile(
+              fileName,
+              emailContent,
+              senderFolder.id!
+            );
+
+            await storage.updateEmailDriveSync(email.id, driveFile.id!, driveFile.webViewLink || '');
+            
+            syncResults.push({
+              emailId: email.id,
+              syncedToDrive: true,
+              driveFileId: driveFile.id,
+            });
+          } catch (driveError: any) {
+            console.error('Error auto-syncing to Drive:', driveError);
+            syncResults.push({
+              emailId: email.id,
+              syncedToDrive: false,
+              error: driveError.message,
+            });
+          }
         }
       }
       
       res.json({ 
         synced: newEmails.length,
         emails: newEmails,
+        driveSync: syncResults,
       });
     } catch (error: any) {
       console.error('Error syncing messages:', error);
@@ -274,6 +316,33 @@ ${email.body || email.htmlBody || '(No content)'}`;
     } catch (error: any) {
       console.error('Error bulk syncing to Google Drive:', error);
       res.status(500).json({ error: error.message || 'Failed to bulk sync to Google Drive' });
+    }
+  });
+
+  // Get emails from Google Drive for a specific inbox
+  app.get("/api/inboxes/:id/emails-from-drive", async (req, res) => {
+    try {
+      const inbox = await storage.getInbox(req.params.id);
+      if (!inbox) {
+        return res.status(404).json({ error: 'Inbox not found' });
+      }
+
+      const emails = await getEmailsFromDrive(inbox.email);
+      res.json(emails);
+    } catch (error: any) {
+      console.error('Error fetching emails from Google Drive:', error);
+      res.status(500).json({ error: error.message || 'Failed to fetch emails from Google Drive' });
+    }
+  });
+
+  // Get all emails from Google Drive (across all inboxes)
+  app.get("/api/drive/emails", async (req, res) => {
+    try {
+      const emails = await getEmailsFromDrive();
+      res.json(emails);
+    } catch (error: any) {
+      console.error('Error fetching emails from Google Drive:', error);
+      res.status(500).json({ error: error.message || 'Failed to fetch emails from Google Drive' });
     }
   });
 

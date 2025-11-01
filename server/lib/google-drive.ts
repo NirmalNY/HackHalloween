@@ -119,8 +119,132 @@ export async function uploadEmailAsTextFile(
   const response = await drive.files.create({
     requestBody: fileMetadata,
     media: media,
-    fields: 'id, name, webViewLink',
+    fields: 'id, name, webViewLink, createdTime, modifiedTime',
   });
   
   return response.data;
+}
+
+export async function listFilesInFolder(folderId: string) {
+  const drive = await getUncachableGoogleDriveClient();
+  
+  const response = await drive.files.list({
+    q: `'${folderId}' in parents and trashed=false`,
+    fields: 'files(id, name, mimeType, webViewLink, createdTime, modifiedTime)',
+    orderBy: 'createdTime desc',
+    pageSize: 1000,
+  });
+  
+  return response.data.files || [];
+}
+
+export async function getFileContent(fileId: string) {
+  const drive = await getUncachableGoogleDriveClient();
+  
+  const response = await drive.files.get({
+    fileId,
+    alt: 'media',
+  }, {
+    responseType: 'text',
+  });
+  
+  return response.data as string;
+}
+
+export async function getFileMetadata(fileId: string) {
+  const drive = await getUncachableGoogleDriveClient();
+  
+  const response = await drive.files.get({
+    fileId,
+    fields: 'id, name, mimeType, webViewLink, createdTime, modifiedTime, parents',
+  });
+  
+  return response.data;
+}
+
+export async function listFoldersInFolder(parentId?: string) {
+  const drive = await getUncachableGoogleDriveClient();
+  
+  let query = `mimeType='application/vnd.google-apps.folder' and trashed=false`;
+  if (parentId) {
+    query += ` and '${parentId}' in parents`;
+  }
+  
+  const response = await drive.files.list({
+    q: query,
+    fields: 'files(id, name, createdTime, modifiedTime)',
+    orderBy: 'name',
+    pageSize: 1000,
+  });
+  
+  return response.data.files || [];
+}
+
+export async function getEmailsFromDrive(inboxEmail?: string) {
+  const rootFolder = await findFolderByName('AgentMail Emails');
+  if (!rootFolder) {
+    return [];
+  }
+
+  const emails: Array<{
+    id: string;
+    fileName: string;
+    content: string;
+    from: string;
+    to: string;
+    subject: string;
+    date: string;
+    webViewLink?: string;
+    createdTime: string;
+  }> = [];
+
+  let inboxFolders = [];
+  if (inboxEmail) {
+    const inboxFolder = await findFolderByName(inboxEmail, rootFolder.id!);
+    if (inboxFolder) {
+      inboxFolders = [inboxFolder];
+    }
+  } else {
+    inboxFolders = await listFoldersInFolder(rootFolder.id!);
+  }
+
+  for (const inboxFolder of inboxFolders) {
+    const senderFolders = await listFoldersInFolder(inboxFolder.id!);
+    
+    for (const senderFolder of senderFolders) {
+      const files = await listFilesInFolder(senderFolder.id!);
+      
+      for (const file of files) {
+        if (file.mimeType === 'text/plain') {
+          try {
+            const content = await getFileContent(file.id!);
+            
+            const fromMatch = content.match(/^From: (.+)$/m);
+            const toMatch = content.match(/^To: (.+)$/m);
+            const subjectMatch = content.match(/^Subject: (.+)$/m);
+            const dateMatch = content.match(/^Date: (.+)$/m);
+            
+            const bodyStartIndex = content.indexOf('\n\n');
+            const body = bodyStartIndex !== -1 ? content.substring(bodyStartIndex + 2) : '';
+            
+            emails.push({
+              id: file.id!,
+              fileName: file.name!,
+              content: body,
+              from: fromMatch ? fromMatch[1] : senderFolder.name!,
+              to: toMatch ? toMatch[1] : inboxFolder.name!,
+              subject: subjectMatch ? subjectMatch[1] : file.name!.replace(/\.txt$/, ''),
+              date: dateMatch ? dateMatch[1] : file.createdTime!,
+              webViewLink: file.webViewLink || undefined,
+              createdTime: file.createdTime!,
+            });
+          } catch (error) {
+            console.error(`Error reading file ${file.id}:`, error);
+          }
+        }
+      }
+    }
+  }
+
+  return emails.sort((a, b) => new Date(b.createdTime).getTime() - new Date(a.createdTime).getTime());
 }
