@@ -1,6 +1,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Mail, RefreshCw, CloudUpload, CheckCircle2, Cloud, Paperclip, ChevronDown, ChevronRight, Archive, ArchiveX, Inbox } from "lucide-react";
 import { useState } from "react";
 import { type Email, type DriveEmail } from "@shared/schema";
@@ -173,7 +174,7 @@ export default function EmailListCard({
                     onClick={() => onSelectEmail(email)}
                     data-testid={`email-item-${email.id}`}
                   >
-                    <div className="flex items-start justify-between gap-2 mb-2">
+                    <div className="flex items-start justify-between gap-3 mb-2">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1">
                           {hasMultipleMessages && (
@@ -224,17 +225,44 @@ export default function EmailListCard({
                           {email.subject}
                         </p>
                       </div>
-                      <span className="text-xs text-muted-foreground flex-shrink-0">
-                        {isDriveEmail(email) ? new Date(email.date).toLocaleDateString() : new Date(email.receivedAt).toLocaleDateString()}
-                      </span>
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        <span className="text-xs text-muted-foreground">
+                          {isDriveEmail(email) ? new Date(email.date).toLocaleDateString() : new Date(email.receivedAt).toLocaleDateString()}
+                        </span>
+                        {!isDrive && onArchive && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onArchive(email.id, !email.archived);
+                                }}
+                                data-testid={email.archived ? `button-unarchive-${email.id}` : `button-archive-${email.id}`}
+                                className="h-8 w-8"
+                              >
+                                {email.archived ? (
+                                  <ArchiveX className="w-4 h-4" />
+                                ) : (
+                                  <Archive className="w-4 h-4" />
+                                )}
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              {email.archived ? 'Move to Inbox' : 'Archive'}
+                            </TooltipContent>
+                          </Tooltip>
+                        )}
+                      </div>
                     </div>
                     {(isDriveEmail(email) ? email.content : (email.body || email.htmlBody)) && (
                       <p className="text-sm text-muted-foreground line-clamp-2">
                         {isDriveEmail(email) ? email.content : (email.body || email.htmlBody)}
                       </p>
                     )}
-                    <div className="flex items-center gap-2 mt-2">
-                      {!isDrive && !email.syncedToDrive && (
+                    {!isDrive && !email.syncedToDrive && (
+                      <div className="flex items-center gap-2 mt-2">
                         <Button
                           variant="outline"
                           size="sm"
@@ -248,31 +276,8 @@ export default function EmailListCard({
                           <CloudUpload className="w-3 h-3 mr-2" />
                           Sync to Drive
                         </Button>
-                      )}
-                      {!isDrive && onArchive && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onArchive(email.id, !email.archived);
-                          }}
-                          data-testid={`button-archive-${email.id}`}
-                        >
-                          {email.archived ? (
-                            <>
-                              <ArchiveX className="w-3 h-3 mr-2" />
-                              Unarchive
-                            </>
-                          ) : (
-                            <>
-                              <Archive className="w-3 h-3 mr-2" />
-                              Archive
-                            </>
-                          )}
-                        </Button>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Expanded thread messages */}
